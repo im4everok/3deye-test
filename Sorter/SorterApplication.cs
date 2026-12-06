@@ -5,6 +5,7 @@ namespace Sorter;
 internal static class SorterApplication
 {
     private const long DefaultMemoryBytes = 256L * 1024 * 1024;
+    private const int DefaultMergeFanIn = 128;
     private static readonly int DefaultWorkerCount = Math.Min(Environment.ProcessorCount, 4);
 
     public static int Run(string[] args)
@@ -21,7 +22,8 @@ internal static class SorterApplication
                     options.OutputPath,
                     options.MemoryBytes,
                     options.WorkerCount,
-                    workingDirectory);
+                    workingDirectory,
+                    options.MergeFanIn);
             }
             finally
             {
@@ -43,7 +45,7 @@ internal static class SorterApplication
         {
             throw new ArgumentException(
                 "Usage: Sorter --input <path> --output <path> [--memory <bytes>] [--workers <count>] " +
-                "[--temp-directory <path>]");
+                "[--temp-directory <path>] [--merge-fan-in <count>]");
         }
 
         Dictionary<string, string> options = new(StringComparer.Ordinal);
@@ -51,11 +53,12 @@ internal static class SorterApplication
         {
             string option = args[index];
             if (option is not "--input" and not "--output" and not "--memory" and not "--workers" and
-                not "--temp-directory")
+                not "--temp-directory" and not "--merge-fan-in")
             {
                 throw new ArgumentException(
                     $"Unknown option '{option}'. Usage: Sorter --input <path> --output <path> " +
-                    "[--memory <bytes>] [--workers <count>] [--temp-directory <path>]");
+                    "[--memory <bytes>] [--workers <count>] [--temp-directory <path>] " +
+                    "[--merge-fan-in <count>]");
             }
 
             if (!options.TryAdd(option, args[index + 1]))
@@ -82,6 +85,13 @@ internal static class SorterApplication
             (!int.TryParse(workers, NumberStyles.None, CultureInfo.InvariantCulture, out workerCount) || workerCount <= 0))
         {
             throw new ArgumentException("Workers must be a positive integer.");
+        }
+
+        int mergeFanIn = DefaultMergeFanIn;
+        if (options.TryGetValue("--merge-fan-in", out string? fanIn) &&
+            (!int.TryParse(fanIn, NumberStyles.None, CultureInfo.InvariantCulture, out mergeFanIn) || mergeFanIn < 2))
+        {
+            throw new ArgumentException("Merge fan-in must be an integer of at least 2.");
         }
 
         if (options.TryGetValue("--temp-directory", out string? temporaryDirectory) &&
@@ -121,7 +131,7 @@ internal static class SorterApplication
             throw new DirectoryNotFoundException("Temporary directory does not exist.");
         }
 
-        return new SorterOptions(inputPath, outputPath, memoryBytes, workerCount, temporaryParent);
+        return new SorterOptions(inputPath, outputPath, memoryBytes, workerCount, temporaryParent, mergeFanIn);
     }
 
     private sealed record SorterOptions(
@@ -129,5 +139,6 @@ internal static class SorterApplication
         string OutputPath,
         long MemoryBytes,
         int WorkerCount,
-        string TemporaryDirectory);
+        string TemporaryDirectory,
+        int MergeFanIn);
 }

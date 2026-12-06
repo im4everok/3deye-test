@@ -15,6 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\Generator\Generator.csproj" />
     <ProjectReference Include="..\..\Sorter\Sorter.csproj" />
   </ItemGroup>
 

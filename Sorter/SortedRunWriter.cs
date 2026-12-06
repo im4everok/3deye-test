@@ -9,14 +9,14 @@ internal sealed class SortedRunWriter : IDisposable
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     private readonly BinaryWriter _writer;
 
-    public SortedRunWriter(string path)
+    public SortedRunWriter(string path, int bufferSize = BufferSize)
     {
         FileStream stream = new(
             path,
             FileMode.CreateNew,
             FileAccess.Write,
             FileShare.None,
-            BufferSize,
+            bufferSize,
             FileOptions.SequentialScan);
         try
         {
