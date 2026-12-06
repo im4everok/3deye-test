@@ -2,9 +2,10 @@ namespace Sorter;
 
 internal sealed class Chunk
 {
+    private const long CollectionOverheadBytes = 256;
     private readonly long _maximumEstimatedBytes;
     private readonly List<Record> _records = [];
-    private long _estimatedBytes;
+    private long _estimatedBytes = CollectionOverheadBytes;
 
     public Chunk(long maximumEstimatedBytes)
     {

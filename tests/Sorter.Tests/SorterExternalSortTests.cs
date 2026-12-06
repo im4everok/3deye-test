@@ -33,7 +33,8 @@ public sealed class SorterExternalSortTests
         ConsoleResult result = await SorterConsole.RunAsync(
             "--input", inputPath,
             "--output", outputPath,
-            "--memory", "256",
+            "--memory", "2048",
+            "--workers", "1",
             "--temp-directory", temporaryParent);
 
         Assert.True(result.ExitCode == 0, result.StandardError);
@@ -86,7 +87,8 @@ public sealed class SorterExternalSortTests
         ConsoleResult result = await SorterConsole.RunAsync(
             "--input", inputPath,
             "--output", outputPath,
-            "--memory", "256",
+            "--memory", "2048",
+            "--workers", "1",
             "--temp-directory", temporaryParent);
 
         Assert.True(result.ExitCode == 0, result.StandardError);
@@ -109,7 +111,8 @@ public sealed class SorterExternalSortTests
         ConsoleResult result = await SorterConsole.RunAsync(
             "--input", inputPath,
             "--output", outputPath,
-            "--memory", "256",
+            "--memory", "2048",
+            "--workers", "1",
             "--temp-directory", temporaryParent);
 
         Assert.NotEqual(0, result.ExitCode);
@@ -136,7 +139,8 @@ public sealed class SorterExternalSortTests
         ConsoleResult result = await SorterConsole.RunAsync(
             "--input", inputPath,
             "--output", outputPath,
-            "--memory", "256",
+            "--memory", "2048",
+            "--workers", "1",
             "--temp-directory", temporaryParent);
 
         Assert.NotEqual(0, result.ExitCode);
