@@ -8,6 +8,8 @@ internal sealed class RecordReader(Stream stream)
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     private int _lineNumber;
 
+    public int LineNumber => _lineNumber;
+
     public Record? Read()
     {
         using MemoryStream buffer = new();
