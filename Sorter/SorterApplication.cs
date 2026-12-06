@@ -1,17 +1,31 @@
-using System.Text;
+using System.Globalization;
 
 namespace Sorter;
 
 internal static class SorterApplication
 {
+    private const long DefaultMemoryBytes = 256L * 1024 * 1024;
+
     public static int Run(string[] args)
     {
         try
         {
-            (string inputPath, string outputPath) = ParseArguments(args);
-            Chunk chunk = ReadChunk(inputPath);
-            chunk.Sort();
-            WriteOutput(outputPath, chunk.Records);
+            SorterOptions options = ParseArguments(args);
+            string workingDirectory = Path.Combine(options.TemporaryDirectory, $"sorter-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(workingDirectory);
+            try
+            {
+                ExternalSorter.Sort(
+                    options.InputPath,
+                    options.OutputPath,
+                    options.MemoryBytes,
+                    workingDirectory);
+            }
+            finally
+            {
+                Directory.Delete(workingDirectory, recursive: true);
+            }
+
             return 0;
         }
         catch (Exception exception)
@@ -21,20 +35,23 @@ internal static class SorterApplication
         }
     }
 
-    private static (string InputPath, string OutputPath) ParseArguments(string[] args)
+    private static SorterOptions ParseArguments(string[] args)
     {
         if (args.Length == 0 || args.Length % 2 != 0)
         {
-            throw new ArgumentException("Usage: Sorter --input <path> --output <path>");
+            throw new ArgumentException(
+                "Usage: Sorter --input <path> --output <path> [--memory <bytes>] [--temp-directory <path>]");
         }
 
         Dictionary<string, string> options = new(StringComparer.Ordinal);
         for (int index = 0; index < args.Length; index += 2)
         {
             string option = args[index];
-            if (option is not "--input" and not "--output")
+            if (option is not "--input" and not "--output" and not "--memory" and not "--temp-directory")
             {
-                throw new ArgumentException($"Unknown option '{option}'. Usage: Sorter --input <path> --output <path>");
+                throw new ArgumentException(
+                    $"Unknown option '{option}'. Usage: Sorter --input <path> --output <path> " +
+                    "[--memory <bytes>] [--temp-directory <path>]");
             }
 
             if (!options.TryAdd(option, args[index + 1]))
@@ -49,8 +66,22 @@ internal static class SorterApplication
             throw new ArgumentException("Both --input and --output are required.");
         }
 
+        long memoryBytes = DefaultMemoryBytes;
+        if (options.TryGetValue("--memory", out string? memory) &&
+            (!long.TryParse(memory, NumberStyles.None, CultureInfo.InvariantCulture, out memoryBytes) || memoryBytes <= 0))
+        {
+            throw new ArgumentException("Memory must be a positive integer byte count.");
+        }
+
+        if (options.TryGetValue("--temp-directory", out string? temporaryDirectory) &&
+            string.IsNullOrWhiteSpace(temporaryDirectory))
+        {
+            throw new ArgumentException("Temporary directory must not be empty.");
+        }
+
         string inputPath = Path.GetFullPath(input);
         string outputPath = Path.GetFullPath(output);
+        string temporaryParent = Path.GetFullPath(temporaryDirectory ?? Path.GetTempPath());
         StringComparer pathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         if (pathComparer.Equals(inputPath, outputPath))
         {
@@ -74,47 +105,17 @@ internal static class SorterApplication
             throw new DirectoryNotFoundException("Output directory does not exist.");
         }
 
-        return (inputPath, outputPath);
-    }
-
-    private static Chunk ReadChunk(string inputPath)
-    {
-        Chunk chunk = new();
-        using FileStream stream = new(inputPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-        RecordReader reader = new(stream);
-        while (reader.Read() is Record record)
+        if (!Directory.Exists(temporaryParent))
         {
-            chunk.Add(record);
+            throw new DirectoryNotFoundException("Temporary directory does not exist.");
         }
 
-        return chunk;
+        return new SorterOptions(inputPath, outputPath, memoryBytes, temporaryParent);
     }
 
-    private static void WriteOutput(string outputPath, IEnumerable<Record> records)
-    {
-        string outputDirectory = Path.GetDirectoryName(outputPath)!;
-        string stagingPath = Path.Combine(outputDirectory, $".sorter-{Guid.NewGuid():N}.tmp");
-        bool stagingCreated = false;
-        try
-        {
-            using (FileStream stream = new(stagingPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-            {
-                stagingCreated = true;
-                using StreamWriter writer = new(stream, new UTF8Encoding(false)) { NewLine = "\n" };
-                foreach (Record record in records)
-                {
-                    writer.WriteLine(record.Content);
-                }
-            }
-
-            File.Move(stagingPath, outputPath);
-        }
-        finally
-        {
-            if (stagingCreated)
-            {
-                File.Delete(stagingPath);
-            }
-        }
-    }
+    private sealed record SorterOptions(
+        string InputPath,
+        string OutputPath,
+        long MemoryBytes,
+        string TemporaryDirectory);
 }

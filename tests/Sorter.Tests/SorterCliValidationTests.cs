@@ -15,6 +15,16 @@ public sealed class SorterCliValidationTests
         { new[] { "--input", "", "--output", "output.txt" } }
     };
 
+    public static TheoryData<string> InvalidMemoryValues => new()
+    {
+        { string.Empty },
+        { "0" },
+        { "-1" },
+        { "1.5" },
+        { "not-a-number" },
+        { "9223372036854775808" }
+    };
+
     [Theory]
     [MemberData(nameof(InvalidArgumentCases))]
     public async Task Invalid_arguments_return_nonzero_and_write_only_diagnostic_output(string[] arguments)
@@ -72,6 +82,48 @@ public sealed class SorterCliValidationTests
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains("different", result.StandardError, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(inputBytes, File.ReadAllBytes(inputPath));
+    }
+
+    [Theory]
+    [MemberData(nameof(InvalidMemoryValues))]
+    public async Task Invalid_memory_is_rejected_before_processing(string memory)
+    {
+        using var directory = new TemporaryDirectory();
+        string inputPath = Path.Combine(directory.Path, "input.txt");
+        string outputPath = Path.Combine(directory.Path, "output.txt");
+        byte[] inputBytes = Encoding.UTF8.GetBytes("1. record\n");
+        File.WriteAllBytes(inputPath, inputBytes);
+
+        ConsoleResult result = await SorterConsole.RunAsync(
+            "--input", inputPath,
+            "--output", outputPath,
+            "--memory", memory);
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("memory", result.StandardError, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(inputBytes, File.ReadAllBytes(inputPath));
+        Assert.False(File.Exists(outputPath));
+    }
+
+    [Fact]
+    public async Task Missing_temporary_directory_is_rejected_without_creating_directories()
+    {
+        using var directory = new TemporaryDirectory();
+        string inputPath = Path.Combine(directory.Path, "input.txt");
+        string outputPath = Path.Combine(directory.Path, "output.txt");
+        string temporaryParent = Path.Combine(directory.Path, "missing");
+        File.WriteAllText(inputPath, "1. record\n", new UTF8Encoding(false));
+
+        ConsoleResult result = await SorterConsole.RunAsync(
+            "--input", inputPath,
+            "--output", outputPath,
+            "--temp-directory", temporaryParent);
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("temporary", result.StandardError, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("directory", result.StandardError, StringComparison.OrdinalIgnoreCase);
+        Assert.False(Directory.Exists(temporaryParent));
+        Assert.False(File.Exists(outputPath));
     }
 
     [Fact]
