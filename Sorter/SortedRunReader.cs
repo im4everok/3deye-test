@@ -4,19 +4,19 @@ namespace Sorter;
 
 internal sealed class SortedRunReader : IDisposable
 {
-    private const int BufferSize = 64 * 1024;
     private const byte RecordMarker = 1;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     private readonly BinaryReader _reader;
 
-    public SortedRunReader(string path)
+    public SortedRunReader(string path, int bufferSize)
     {
+        Path = path;
         FileStream stream = new(
             path,
             FileMode.Open,
             FileAccess.Read,
             FileShare.Read,
-            BufferSize,
+            bufferSize,
             FileOptions.SequentialScan);
         try
         {
@@ -28,6 +28,8 @@ internal sealed class SortedRunReader : IDisposable
             throw;
         }
     }
+
+    public string Path { get; }
 
     public Record? Read()
     {
