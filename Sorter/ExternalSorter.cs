@@ -6,10 +6,33 @@ internal static class ExternalSorter
 {
     private const int BufferSize = 64 * 1024;
 
-    public static void Sort(string inputPath, string outputPath, long memoryBytes, string workingDirectory)
+    public static void Sort(
+        string inputPath,
+        string outputPath,
+        long memoryBytes,
+        string workingDirectory,
+        int mergeFanIn)
     {
+        int mergeBufferSize = GetMergeBufferSize(memoryBytes, mergeFanIn);
         List<string> runPaths = CreateSortedRuns(inputPath, memoryBytes, workingDirectory);
-        WriteMergedOutput(runPaths, outputPath);
+        runPaths = MergeIntermediateRuns(runPaths, workingDirectory, mergeFanIn, mergeBufferSize);
+        WriteMergedOutput(runPaths, outputPath, mergeBufferSize);
+    }
+
+    private static int GetMergeBufferSize(long memoryBytes, int mergeFanIn)
+    {
+        if (mergeFanIn < 2)
+        {
+            throw new ArgumentOutOfRangeException(nameof(mergeFanIn));
+        }
+
+        long bufferSize = Math.Min((long)BufferSize, memoryBytes / mergeFanIn);
+        if (bufferSize == 0)
+        {
+            throw new ArgumentException("Memory must provide at least one byte for each merge input buffer.");
+        }
+
+        return (int)bufferSize;
     }
 
     private static List<string> CreateSortedRuns(string inputPath, long memoryBytes, string workingDirectory)
@@ -62,7 +85,42 @@ internal static class ExternalSorter
         return path;
     }
 
-    private static void WriteMergedOutput(IReadOnlyList<string> runPaths, string outputPath)
+    private static List<string> MergeIntermediateRuns(
+        List<string> runPaths,
+        string workingDirectory,
+        int mergeFanIn,
+        int mergeBufferSize)
+    {
+        int level = 0;
+        while (runPaths.Count > mergeFanIn)
+        {
+            List<string> mergedRuns = [];
+            for (int start = 0; start < runPaths.Count; start += mergeFanIn)
+            {
+                int count = Math.Min(mergeFanIn, runPaths.Count - start);
+                if (count == 1)
+                {
+                    mergedRuns.Add(runPaths[start]);
+                    continue;
+                }
+
+                string path = Path.Combine(workingDirectory, $"merge-{level:D6}-{mergedRuns.Count:D12}.bin");
+                using (SortedRunWriter writer = new(path, mergeBufferSize))
+                {
+                    SortedRunMerger.Merge(runPaths.GetRange(start, count), writer.Write, mergeBufferSize);
+                }
+
+                mergedRuns.Add(path);
+            }
+
+            runPaths = mergedRuns;
+            level++;
+        }
+
+        return runPaths;
+    }
+
+    private static void WriteMergedOutput(IReadOnlyList<string> runPaths, string outputPath, int mergeBufferSize)
     {
         string outputDirectory = Path.GetDirectoryName(outputPath)!;
         string stagingPath = Path.Combine(outputDirectory, $".sorter-{Guid.NewGuid():N}.tmp");
@@ -79,7 +137,14 @@ internal static class ExternalSorter
             {
                 stagingCreated = true;
                 using StreamWriter writer = new(stream, new UTF8Encoding(false), BufferSize) { NewLine = "\n" };
-                SortedRunMerger.Merge(runPaths, writer);
+                SortedRunMerger.Merge(
+                    runPaths,
+                    record =>
+                    {
+                        writer.Write(record.Content);
+                        writer.Write('\n');
+                    },
+                    mergeBufferSize);
             }
 
             File.Move(stagingPath, outputPath);
