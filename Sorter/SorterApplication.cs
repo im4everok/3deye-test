@@ -13,6 +13,7 @@ internal static class SorterApplication
         try
         {
             SorterOptions options = ParseArguments(args);
+            StorageSpace.Validate(options.InputPath, options.OutputPath, options.TemporaryDirectory);
             string workingDirectory = Path.Combine(options.TemporaryDirectory, $"sorter-{Guid.NewGuid():N}");
             Directory.CreateDirectory(workingDirectory);
             try

@@ -1,0 +1,120 @@
+# Large File Generator and Sorter
+
+This solution contains two independent .NET 10 console applications:
+
+- **Generator** writes reproducible number-and-text Records without exceeding a maximum byte count.
+- **Sorter** orders Records with bounded-memory external sorting, binary Sorted Runs, bounded parallel Chunk sorting, and bounded merge fan-in.
+
+## Build and test
+
+Install the .NET 10 SDK, then run these commands from the repository root:
+
+```powershell
+dotnet build .\LargeFileSorting.slnx --configuration Release
+dotnet test .\LargeFileSorting.slnx --configuration Release
+```
+
+The normal test suite uses small temporary files. It does not require a real 100 GB input and does not run performance benchmarks.
+
+## Quick start
+
+The following commands generate a one MiB maximum-size input and sort it with a 16 MiB approximate Chunk-data budget, four workers, and merge fan-in 128:
+
+```powershell
+dotnet run --project .\Generator\Generator.csproj --configuration Release -- --output .\records.txt --size 1048576 --seed 42
+dotnet run --project .\Sorter\Sorter.csproj --configuration Release -- --input .\records.txt --output .\sorted.txt --memory 16777216 --workers 4 --temp-directory . --merge-fan-in 128
+```
+
+Run the commands from the repository root. The output parent and `--temp-directory` must already exist, and neither requested output may already exist. The Sorter creates and removes its own unique working directory beneath the selected temporary parent.
+
+After building, the applications can also be run directly:
+
+```powershell
+dotnet .\Generator\bin\Release\net10.0\Generator.dll --output .\records.txt --size 1048576 --seed 42
+dotnet .\Sorter\bin\Release\net10.0\Sorter.dll --input .\records.txt --output .\sorted.txt --memory 16777216 --workers 4 --temp-directory . --merge-fan-in 128
+```
+
+## Generator
+
+```text
+Generator --output <path> --size <bytes> [--seed <integer>]
+```
+
+| Option | Required | Meaning | Default |
+| --- | --- | --- | --- |
+| `--output` | Yes | Destination for the generated UTF-8 file. Its parent directory must exist. Existing files and directories are never overwritten. | None |
+| `--size` | Yes | Non-negative integer maximum size in **bytes**, not characters or Records. The target must be large enough for one complete duplicate-text pair. | None |
+| `--seed` | No | Signed 32-bit integer seed for the local pseudo-random generator. | An automatically selected seed |
+
+Generator prints `Seed: <integer>` to standard output after successful generation. Using the reported seed with the same size reproduces the file. A failed generation does not print a seed.
+
+Generation writes Records in pairs. Both Records in a pair have identical text and independently generated non-negative numbers. Every emitted Record is complete and LF-terminated. UTF-8 multibyte characters and the LF byte are included in size accounting.
+
+`--size` is a maximum, not an exact target. A pair is written only when both complete Records fit, so the file can be smaller than requested by less than the next pair. There is no padding or truncation. A target too small for the initial pair fails without publishing an output or leaving its staging file.
+
+## Sorter
+
+```text
+Sorter --input <path> --output <path> [--memory <bytes>] [--workers <count>] [--temp-directory <path>] [--merge-fan-in <count>]
+```
+
+| Option | Required | Meaning | Default |
+| --- | --- | --- | --- |
+| `--input` | Yes | Existing input file. It is read sequentially and is never modified. | None |
+| `--output` | Yes | New sorted output path. It must differ from the input, its parent directory must exist, and the path must not already exist. | None |
+| `--memory` | No | Positive integer approximate Chunk-data budget in **bytes**. | `268435456` bytes (256 MiB) |
+| `--workers` | No | Positive integer number of bounded Chunk-sorting workers. | The smaller of the logical processor count and `4` |
+| `--temp-directory` | No | Existing parent beneath which a unique Sorted Run working directory is created. | The system temporary directory |
+| `--merge-fan-in` | No | Maximum number of Sorted Runs opened by one merge pass; must be at least `2`. | `128` |
+
+The output is staged in the destination directory and published only after the complete merge succeeds. Publication retains existing-output protection, including when another process creates the output during sorting. The input and any pre-existing output are preserved. Incomplete staging files, Sorted Runs, and the unique working directory are removed after success or failure wherever the operating system permits cleanup.
+
+## Record format and ordering
+
+A Record contains:
+
+```text
+<non-negative decimal long>.<optional one ASCII space><nonempty text>
+```
+
+Examples of accepted content are `415.Apple`, `415. Apple`, `0.A`, and `9223372036854775807. Maximum`.
+
+- The number range is `0` through `9223372036854775807` (`long.MaxValue`). Signs, non-decimal prefixes, empty numbers, and overflow are rejected.
+- The first dot is the delimiter. Later dots belong to the text.
+- Zero or one ASCII space may follow the delimiter. A second immediately following space is rejected. Other whitespace in the text, including tabs and trailing spaces, is data and is not trimmed.
+- Blank lines, missing delimiters, empty text, excessive delimiter whitespace, and malformed numbers abort the entire sort. Diagnostics include the one-based input line number and a concise reason.
+- Input must be valid UTF-8. One optional initial UTF-8 byte-order mark is accepted. Invalid byte sequences abort the sort.
+- LF and CRLF input line endings are accepted, as is an unterminated final Record.
+- Sorted output is UTF-8 without a byte-order mark. Every output Record ends with LF. Original Record content is preserved apart from removing the input line ending; delimiter spacing, numeric text, later dots, and text whitespace are not canonicalized.
+
+Ordering uses the complete text with deterministic `StringComparer.Ordinal` semantics: case-sensitive, culture-independent comparison. Equal text is ordered by ascending numeric value. Records for which both text and number are equal have no stable-order guarantee.
+
+## Memory and concurrency guidance
+
+External sorting trades disk I/O and temporary storage for bounded memory. The Sorter reads bounded Chunks, sorts them through a bounded worker pipeline, writes binary Sorted Runs, and merges at most one current Record per open run through a priority queue. Input reading and final output remain sequential.
+
+`--memory` is an **approximate Chunk-data budget**, not an exact process-wide memory or RSS limit. The budget is shared by the Chunk being read, queued Chunks, and actively sorted Chunks. Individual allowances account for worker and queue counts and include estimated object, string, collection, and buffer overhead. Runtime, buffer, and garbage-collector costs are not a hard process-memory cap. A single pathological Record that exceeds its derived Chunk allowance fails clearly instead of being allocated without limit.
+
+One worker exercises the same correctness path without requiring parallel Chunk sorting. More workers can use more CPU and can improve sorting throughput on suitable hardware, but additional parallelism is not guaranteed to be faster; disk bandwidth, small Chunks, and merge I/O can dominate. Adjust the memory budget when changing worker counts because that count participates in each Chunk allowance.
+
+`--merge-fan-in` bounds open merge inputs and their buffers. Lower values reduce simultaneous readers but create more intermediate merge passes and disk I/O. Higher values reduce merge levels but require more file handles and aggregate merge buffers. Merge buffer sizing is bounded by the memory setting, so choose a fan-in that leaves useful space for each input buffer rather than treating the default as a universal performance optimum.
+
+## Disk-space and failure behavior
+
+Before processing, the Sorter conservatively estimates storage from the input byte length, the possible Record count, binary Sorted Run serialization overhead, intermediate merge copies, and final output bytes. It checks the selected temporary and output drives. Requirements are combined when both locations are on the same drive and checked separately when they are on different drives. A likely shortage produces a nonzero exit and a diagnostic naming the drive, estimated requirement, and available space.
+
+This preflight is deliberately conservative and is not a guarantee against later disk-full failures. Other processes, quotas, changing free space, and runtime I/O errors can still prevent completion. Disk-full and other I/O failures return nonzero, retain the original input and existing output, and use the same staging and temporary-resource cleanup paths.
+
+With untouched input and separate output, the conservative **additional-space budget** is the actual temporary-run bytes, including any intermediate Sorted Runs, plus the final output bytes. Actual serialized runs can be larger than the source text because they retain parsed keys and original Record content. Exhausted Sorted Runs are closed and deleted during merging, which reduces usage over time but does not prove a smaller worst-case peak.
+
+Place `--temp-directory` on a reliable drive with sufficient free space and good sequential I/O. Separate temporary and output drives can distribute capacity and I/O, while a shared drive must have room for the combined requirement. The destination directory also needs space and permission for the staging file because publication occurs only after that file is complete.
+
+## Exit behavior and automation
+
+Both applications return `0` only after successful publication. Invalid arguments, missing paths, malformed input, insufficient-space preflight failures, I/O failures, and internal failures return nonzero. Normal operational information, including the Generator seed, goes to standard output; diagnostics go to standard error.
+
+Neither application has an overwrite mode. Use a new output path for every run. Temporary-directory cleanup applies to resources owned by the application; a requested output path is never used for partial generation or sorting work.
+
+## Optional performance evaluation
+
+Performance measurements are separate from correctness tests. When comparing settings, reuse the same seeded input, memory budget, merge fan-in, and storage devices; use distinct output paths; and measure elapsed time and actual temporary-run bytes. Compare one worker with multiple workers rather than assuming that a larger worker count improves throughput.
