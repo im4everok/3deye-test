@@ -25,6 +25,16 @@ public sealed class SorterCliValidationTests
         { "9223372036854775808" }
     };
 
+    public static TheoryData<string> InvalidWorkerValues => new()
+    {
+        { string.Empty },
+        { "0" },
+        { "-1" },
+        { "1.5" },
+        { "not-a-number" },
+        { "2147483648" }
+    };
+
     [Theory]
     [MemberData(nameof(InvalidArgumentCases))]
     public async Task Invalid_arguments_return_nonzero_and_write_only_diagnostic_output(string[] arguments)
@@ -101,6 +111,29 @@ public sealed class SorterCliValidationTests
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains("memory", result.StandardError, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(inputBytes, File.ReadAllBytes(inputPath));
+        Assert.False(File.Exists(outputPath));
+    }
+
+    [Theory]
+    [MemberData(nameof(InvalidWorkerValues))]
+    public async Task Invalid_worker_count_is_rejected_before_processing(string workers)
+    {
+        using var directory = new TemporaryDirectory();
+        string inputPath = Path.Combine(directory.Path, "input.txt");
+        string outputPath = Path.Combine(directory.Path, "output.txt");
+        byte[] inputBytes = Encoding.UTF8.GetBytes("1. record\n");
+        File.WriteAllBytes(inputPath, inputBytes);
+
+        ConsoleResult result = await SorterConsole.RunAsync(
+            "--input", inputPath,
+            "--output", outputPath,
+            "--workers", workers);
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.DoesNotContain("unknown option", result.StandardError, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("workers", result.StandardError, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("positive integer", result.StandardError, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(inputBytes, File.ReadAllBytes(inputPath));
         Assert.False(File.Exists(outputPath));
     }

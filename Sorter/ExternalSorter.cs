@@ -6,60 +6,19 @@ internal static class ExternalSorter
 {
     private const int BufferSize = 64 * 1024;
 
-    public static void Sort(string inputPath, string outputPath, long memoryBytes, string workingDirectory)
+    public static void Sort(
+        string inputPath,
+        string outputPath,
+        long memoryBytes,
+        int workerCount,
+        string workingDirectory)
     {
-        List<string> runPaths = CreateSortedRuns(inputPath, memoryBytes, workingDirectory);
-        WriteMergedOutput(runPaths, outputPath);
-    }
-
-    private static List<string> CreateSortedRuns(string inputPath, long memoryBytes, string workingDirectory)
-    {
-        List<string> runPaths = [];
-        Chunk chunk = new(memoryBytes);
-        using FileStream stream = new(
+        List<string> runPaths = ChunkPipeline.CreateSortedRuns(
             inputPath,
-            FileMode.Open,
-            FileAccess.Read,
-            FileShare.Read,
-            BufferSize,
-            FileOptions.SequentialScan);
-        RecordReader reader = new(stream);
-        while (reader.Read() is Record record)
-        {
-            if (!chunk.CanAdd(record) && chunk.Count > 0)
-            {
-                runPaths.Add(WriteSortedRun(chunk, workingDirectory, runPaths.Count));
-                chunk = new Chunk(memoryBytes);
-            }
-
-            if (!chunk.CanAdd(record))
-            {
-                throw new InvalidDataException(
-                    $"Line {reader.LineNumber}: Record exceeds the configured Chunk memory allowance.");
-            }
-
-            chunk.Add(record);
-        }
-
-        if (chunk.Count > 0)
-        {
-            runPaths.Add(WriteSortedRun(chunk, workingDirectory, runPaths.Count));
-        }
-
-        return runPaths;
-    }
-
-    private static string WriteSortedRun(Chunk chunk, string workingDirectory, int runNumber)
-    {
-        chunk.Sort();
-        string path = Path.Combine(workingDirectory, $"run-{runNumber:D12}.bin");
-        using SortedRunWriter writer = new(path);
-        foreach (Record record in chunk.Records)
-        {
-            writer.Write(record);
-        }
-
-        return path;
+            memoryBytes,
+            workerCount,
+            workingDirectory);
+        WriteMergedOutput(runPaths, outputPath);
     }
 
     private static void WriteMergedOutput(IReadOnlyList<string> runPaths, string outputPath)
