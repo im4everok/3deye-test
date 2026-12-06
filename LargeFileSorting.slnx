@@ -2,5 +2,6 @@
   <Folder Name="/tests/">
     <Project Path="tests/Sorter.Tests/Sorter.Tests.csproj" />
   </Folder>
+  <Project Path="Generator/Generator.csproj" />
   <Project Path="Sorter/Sorter.csproj" />
 </Solution>
