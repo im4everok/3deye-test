@@ -2,10 +2,9 @@ namespace Sorter;
 
 internal sealed class SortedRunWriter : IDisposable
 {
-    private const int BufferSize = 64 * 1024;
     private readonly BinaryWriter _writer;
 
-    public SortedRunWriter(string path, int bufferSize = BufferSize)
+    public SortedRunWriter(string path, int bufferSize = FileBuffer.SizeBytes)
     {
         FileStream stream = new(
             path,

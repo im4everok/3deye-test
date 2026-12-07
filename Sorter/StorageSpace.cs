@@ -4,10 +4,15 @@ namespace Sorter;
 
 internal static class StorageSpace
 {
+    private const long OutputTerminatorBytes = 1;
+    private const long MinimumEncodedRecordBytes = 4;
+    private const long SerializedTextCopies = 2;
+    private const long TemporaryRunCopies = 2;
+
     public static void Validate(string inputPath, string outputPath, string temporaryDirectory)
     {
         long inputBytes = new FileInfo(inputPath).Length;
-        long outputBytes = SaturatingAdd(inputBytes, 1);
+        long outputBytes = SaturatingAdd(inputBytes, OutputTerminatorBytes);
         long temporaryBytes = EstimateMaximumTemporaryBytes(inputBytes);
         DriveInfo outputDrive = GetDrive(outputPath);
         DriveInfo temporaryDrive = GetDrive(temporaryDirectory);
@@ -38,11 +43,11 @@ internal static class StorageSpace
             return 0;
         }
 
-        long maximumRecords = SaturatingAdd(inputBytes / 4, 1);
+        long maximumRecords = SaturatingAdd(inputBytes / MinimumEncodedRecordBytes, 1);
         long serializedRunBytes = SaturatingAdd(
-            SaturatingMultiply(inputBytes, 2),
+            SaturatingMultiply(inputBytes, SerializedTextCopies),
             SaturatingMultiply(maximumRecords, SortedRunFormat.SerializedRecordOverheadBytes));
-        return SaturatingMultiply(serializedRunBytes, 2);
+        return SaturatingMultiply(serializedRunBytes, TemporaryRunCopies);
     }
 
     private static DriveInfo GetDrive(string path)

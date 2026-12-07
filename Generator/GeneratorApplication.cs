@@ -7,6 +7,8 @@ namespace Generator;
 internal static class GeneratorApplication
 {
     private const string Usage = "Usage: Generator --output <path> --size <bytes> [--seed <integer>]";
+    private const int OutputBufferSizeBytes = 64 * 1024;
+    private const int PhrasePoolSize = 32;
     private static readonly UTF8Encoding Utf8 = new(false);
     private static readonly string[] Words =
     [
@@ -58,19 +60,7 @@ internal static class GeneratorApplication
             throw new ArgumentException("Seed must be a 32-bit integer.");
         }
 
-        string outputPath = Path.GetFullPath(output);
-        if (File.Exists(outputPath) || Directory.Exists(outputPath))
-        {
-            throw new IOException("Output path already exists.");
-        }
-
-        string outputDirectory = Path.GetDirectoryName(outputPath) ??
-            throw new IOException("Output directory could not be determined.");
-        if (!Directory.Exists(outputDirectory))
-        {
-            throw new DirectoryNotFoundException("Output directory does not exist.");
-        }
-
+        string outputPath = NewOutputPath.Validate(output);
         return (outputPath, size, seed);
     }
 
@@ -83,7 +73,8 @@ internal static class GeneratorApplication
         try
         {
             using (FileStream stream = new(
-                stagingPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 64 * 1024, FileOptions.SequentialScan))
+                stagingPath, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                OutputBufferSizeBytes, FileOptions.SequentialScan))
             using (StreamWriter writer = new(stream, Utf8) { NewLine = "\n" })
             {
                 while (true)
@@ -120,7 +111,7 @@ internal static class GeneratorApplication
 
     private static string[] CreatePhrasePool(Random random)
     {
-        string[] phrases = new string[32];
+        string[] phrases = new string[PhrasePoolSize];
         for (int index = 0; index < phrases.Length; index++)
         {
             phrases[index] = $"{Words[random.Next(Words.Length)]} {Words[random.Next(Words.Length)]}";

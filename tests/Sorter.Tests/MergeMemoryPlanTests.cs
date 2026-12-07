@@ -3,7 +3,7 @@ namespace Sorter.Tests;
 public sealed class MergeMemoryPlanTests
 {
     [Fact]
-    public void Record_heads_reduce_fan_in_and_the_complete_reader_budget_stays_within_memory()
+    public void Record_heads_and_input_and_output_buffers_stay_within_memory()
     {
         const long memoryBytes = 10_000;
         const long maximumRecordBytes = 1_000;
@@ -16,7 +16,7 @@ public sealed class MergeMemoryPlanTests
 
         Assert.InRange(plan.FanIn, 2, 9);
         Assert.True(plan.BufferSize > 0);
-        long estimatedBytes = plan.FanIn * (long)plan.BufferSize + (plan.FanIn + 1L) * maximumRecordBytes;
+        long estimatedBytes = (plan.FanIn + 1L) * (maximumRecordBytes + plan.BufferSize);
         Assert.True(estimatedBytes <= memoryBytes, $"Estimated merge memory was {estimatedBytes} bytes.");
     }
 

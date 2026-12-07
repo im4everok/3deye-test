@@ -4,15 +4,8 @@ namespace Sorter;
 
 internal static class ExternalSorter
 {
-    private const int BufferSize = 64 * 1024;
-
     public static void Sort(SorterOptions options, string workingDirectory)
     {
-        _ = MergeMemoryPlan.Create(
-            options.MemoryBytes,
-            options.MergeFanIn,
-            options.MergeFanIn,
-            maximumRecordBytes: 0);
         ChunkSortingResult sortingResult = ChunkPipeline.CreateSortedRuns(
             options.InputPath,
             options.MemoryBytes,
@@ -78,11 +71,11 @@ internal static class ExternalSorter
                 FileMode.CreateNew,
                 FileAccess.Write,
                 FileShare.None,
-                BufferSize,
+                FileBuffer.SizeBytes,
                 FileOptions.SequentialScan))
             {
                 stagingCreated = true;
-                using StreamWriter writer = new(stream, new UTF8Encoding(false), BufferSize) { NewLine = "\n" };
+                using StreamWriter writer = new(stream, new UTF8Encoding(false), FileBuffer.SizeBytes) { NewLine = "\n" };
                 SortedRunMerger.Merge(
                     runPaths,
                     record =>

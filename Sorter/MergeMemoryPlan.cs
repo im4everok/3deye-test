@@ -2,7 +2,8 @@ namespace Sorter;
 
 internal sealed record MergeMemoryPlan(int FanIn, int BufferSize)
 {
-    private const int MaximumBufferSize = 64 * 1024;
+    public const int MinimumFanIn = 2;
+    private const long MinimumBufferSizeBytes = 1;
 
     public static MergeMemoryPlan Create(
         long memoryBytes,
@@ -10,7 +11,7 @@ internal sealed record MergeMemoryPlan(int FanIn, int BufferSize)
         int runCount,
         long maximumRecordBytes)
     {
-        if (requestedFanIn < 2)
+        if (requestedFanIn < MinimumFanIn)
         {
             throw new ArgumentOutOfRangeException(nameof(requestedFanIn));
         }
@@ -25,26 +26,29 @@ internal sealed record MergeMemoryPlan(int FanIn, int BufferSize)
             throw new ArgumentOutOfRangeException(nameof(maximumRecordBytes));
         }
 
-        int usefulFanIn = Math.Min(requestedFanIn, Math.Max(2, runCount));
-        long availableReaderBytes = maximumRecordBytes < memoryBytes
+        int usefulFanIn = Math.Min(requestedFanIn, Math.Max(MinimumFanIn, runCount));
+        long availableMergeBytes = maximumRecordBytes < memoryBytes
             ? memoryBytes - maximumRecordBytes
             : 0;
-        long affordableFanIn = availableReaderBytes == 0
+        long affordableFanIn = availableMergeBytes <= MinimumBufferSizeBytes
             ? 0
-            : availableReaderBytes / (maximumRecordBytes + 1);
+            : (availableMergeBytes - MinimumBufferSizeBytes) / (maximumRecordBytes + MinimumBufferSizeBytes);
         long selectedFanIn = Math.Min(usefulFanIn, affordableFanIn);
-        if (selectedFanIn < 2)
+        if (selectedFanIn < MinimumFanIn)
         {
             throw new InvalidDataException(
-                "Memory is too small to merge two Sorted Runs with their Record heads and input buffers.");
+                "Memory is too small to merge two Sorted Runs with their Record heads and input/output buffers.");
         }
 
         int fanIn = (int)selectedFanIn;
-        long bufferSize = Math.Min(MaximumBufferSize, availableReaderBytes / fanIn - maximumRecordBytes);
-        if (bufferSize <= 0)
+        long inputAndOutputCount = fanIn + 1L;
+        long bufferSize = Math.Min(
+            FileBuffer.SizeBytes,
+            (availableMergeBytes - fanIn * maximumRecordBytes) / inputAndOutputCount);
+        if (bufferSize < MinimumBufferSizeBytes)
         {
             throw new InvalidDataException(
-                "Memory is too small to merge Sorted Runs with their Record heads and input buffers.");
+                "Memory is too small to merge Sorted Runs with their Record heads and input/output buffers.");
         }
 
         return new MergeMemoryPlan(fanIn, (int)bufferSize);

@@ -6,7 +6,7 @@ namespace Sorter;
 
 internal static class ChunkPipeline
 {
-    private const int BufferSize = 64 * 1024;
+    private const long ReaderAndTransitionChunkSlots = 2;
 
     public static ChunkSortingResult CreateSortedRuns(
         string inputPath,
@@ -15,7 +15,7 @@ internal static class ChunkPipeline
         string workingDirectory)
     {
         int queueCapacity = workerCount;
-        long reservedBufferBytes = ((long)workerCount + 1) * BufferSize;
+        long reservedBufferBytes = ((long)workerCount + 1) * FileBuffer.SizeBytes;
         long chunkMemoryBytes = memoryBytes - reservedBufferBytes;
         if (chunkMemoryBytes <= 0)
         {
@@ -23,7 +23,7 @@ internal static class ChunkPipeline
                 "Memory is too small for the input buffer and one Sorted Run writer buffer per worker.");
         }
 
-        long chunkSlotCount = checked(2L * workerCount + 2);
+        long chunkSlotCount = checked((long)queueCapacity + workerCount + ReaderAndTransitionChunkSlots);
         long chunkAllowance = chunkMemoryBytes / chunkSlotCount;
         if (chunkAllowance <= 0)
         {
@@ -121,7 +121,7 @@ internal static class ChunkPipeline
                 FileMode.Open,
                 FileAccess.Read,
                 FileShare.Read,
-                BufferSize,
+                FileBuffer.SizeBytes,
                 FileOptions.SequentialScan);
             RecordReader reader = new(stream, RecordMemory.GetMaximumUtf8Bytes(chunkAllowance));
             while (reader.Read() is Record record)

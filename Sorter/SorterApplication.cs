@@ -10,7 +10,8 @@ internal static class SorterApplication
         "[--temp-directory <path>] [--merge-fan-in <count>]";
     private const long DefaultMemoryBytes = 256L * 1024 * 1024;
     private const int DefaultMergeFanIn = 128;
-    private static readonly int DefaultWorkerCount = Math.Min(Environment.ProcessorCount, 4);
+    private const int MaximumDefaultWorkerCount = 4;
+    private static readonly int DefaultWorkerCount = Math.Min(Environment.ProcessorCount, MaximumDefaultWorkerCount);
 
     public static int Run(string[] args)
     {
@@ -72,7 +73,8 @@ internal static class SorterApplication
 
         int mergeFanIn = DefaultMergeFanIn;
         if (options.TryGetValue("--merge-fan-in", out string? fanIn) &&
-            (!int.TryParse(fanIn, NumberStyles.None, CultureInfo.InvariantCulture, out mergeFanIn) || mergeFanIn < 2))
+            (!int.TryParse(fanIn, NumberStyles.None, CultureInfo.InvariantCulture, out mergeFanIn) ||
+            mergeFanIn < MergeMemoryPlan.MinimumFanIn))
         {
             throw new ArgumentException("Merge fan-in must be an integer of at least 2.");
         }
@@ -97,18 +99,7 @@ internal static class SorterApplication
             throw new FileNotFoundException("Input file does not exist.", inputPath);
         }
 
-        if (File.Exists(outputPath) || Directory.Exists(outputPath))
-        {
-            throw new IOException("Output path already exists.");
-        }
-
-        string outputDirectory = Path.GetDirectoryName(outputPath) ??
-            throw new IOException("Output directory could not be determined.");
-        if (!Directory.Exists(outputDirectory))
-        {
-            throw new DirectoryNotFoundException("Output directory does not exist.");
-        }
-
+        outputPath = NewOutputPath.Validate(outputPath);
         if (!Directory.Exists(temporaryParent))
         {
             throw new DirectoryNotFoundException("Temporary directory does not exist.");

@@ -91,7 +91,7 @@ Ordering uses the complete text with deterministic `StringComparer.Ordinal` sema
 
 ## Memory and concurrency guidance
 
-External sorting trades disk I/O and temporary storage for bounded memory. The Sorter reads bounded Chunks, sorts them through a bounded worker pipeline, writes binary Sorted Runs, and merges at most one current Record per open run through a priority queue. Input reading and final output remain sequential.
+External sorting trades disk I/O and temporary storage for bounded memory. The Sorter reads bounded Chunks, sorts them through a bounded worker pipeline, writes binary Sorted Runs, and merges at most one current Record per open run through a priority queue. Input reading and final output remain sequential. See the [external sorting implementation guide](docs/external-sorting-implementation.md) for exact memory formulas, a five-run example, and a priority-queue walkthrough.
 
 `--memory` is an **approximate sorting memory budget**, not an exact process-wide memory or RSS limit. During Sorted Run creation, the Sorter reserves the 64 KiB input buffer and one 64 KiB Sorted Run writer buffer per worker before dividing the remaining budget among the Chunk being read, queued Chunks, and actively sorted Chunks. Individual Chunk allowances include estimated object, string, collection, and buffer overhead. Budgets too small for these reservations or the configured worker pipeline fail clearly.
 
@@ -99,7 +99,7 @@ Record reading enforces a conservative limit derived from the configured Chunk a
 
 One worker exercises the same correctness path without requiring parallel Chunk sorting. More workers can use more CPU and can improve sorting throughput on suitable hardware, but additional parallelism is not guaranteed to be faster; disk bandwidth, small Chunks, and merge I/O can dominate. Adjust the memory budget when changing worker counts because their writer buffers and Chunk slots participate in the budget.
 
-`--merge-fan-in` sets the maximum number of open merge inputs. Merge planning includes each input buffer and a conservative complete Record head with both strings, using the largest Record observed during run creation. The effective fan-in is reduced when necessary to fit that budget, but never below two; a budget that cannot merge two Runs fails clearly. Lower values reduce simultaneous readers but create more intermediate merge passes and disk I/O. Higher values reduce merge levels but require more file handles, Record heads, and aggregate merge buffers.
+`--merge-fan-in` sets the maximum number of open merge inputs. Merge planning includes each input buffer, one intermediate output writer buffer of the same planned size, and conservative complete Record heads with both strings, using the largest Record observed during run creation. The effective fan-in is reduced when necessary to fit that budget, but never below two; a budget that cannot merge two Runs fails clearly. Lower values reduce simultaneous readers but create more intermediate merge passes and disk I/O. Higher values reduce merge levels but require more file handles, Record heads, and aggregate merge buffers.
 
 ## Disk-space and failure behavior
 

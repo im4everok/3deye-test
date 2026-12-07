@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <Compile Include="..\CommandLine\PairedOptionParser.cs" Link="PairedOptionParser.cs" />
+    <Compile Include="..\CommandLine\NewOutputPath.cs" Link="NewOutputPath.cs" />
     <InternalsVisibleTo Include="Sorter.Tests" />
   </ItemGroup>
 

@@ -5,6 +5,7 @@ namespace Sorter;
 internal sealed class RecordReader(Stream stream, long maximumRecordBytes)
 {
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
+    private static readonly byte[] Utf8Preamble = Encoding.UTF8.GetPreamble();
     private int _lineNumber;
 
     public int LineNumber => _lineNumber;
@@ -23,14 +24,8 @@ internal sealed class RecordReader(Stream stream, long maximumRecordBytes)
                     return null;
                 }
 
-                byte[] bytes = buffer.GetBuffer();
-                if (_lineNumber == 1 && buffer.Length == 3 &&
-                    bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
-                {
-                    return null;
-                }
-
-                return Decode(buffer);
+                int contentOffset = GetContentOffset(buffer);
+                return contentOffset == buffer.Length ? null : Decode(buffer, contentOffset);
             }
 
             if (!hasInput)
@@ -47,7 +42,7 @@ internal sealed class RecordReader(Stream stream, long maximumRecordBytes)
                     buffer.SetLength(buffer.Length - 1);
                 }
 
-                return Decode(buffer);
+                return Decode(buffer, GetContentOffset(buffer));
             }
 
             if (buffer.Length >= maximumRecordBytes)
@@ -60,10 +55,20 @@ internal sealed class RecordReader(Stream stream, long maximumRecordBytes)
         }
     }
 
-    private Record Decode(MemoryStream buffer)
+    private int GetContentOffset(MemoryStream buffer)
     {
-        int offset = _lineNumber == 1 && buffer.Length >= 3 &&
-            buffer.GetBuffer()[0] == 0xEF && buffer.GetBuffer()[1] == 0xBB && buffer.GetBuffer()[2] == 0xBF ? 3 : 0;
+        if (_lineNumber != 1 || buffer.Length < Utf8Preamble.Length)
+        {
+            return 0;
+        }
+
+        return Utf8Preamble.AsSpan().SequenceEqual(buffer.GetBuffer().AsSpan(0, Utf8Preamble.Length))
+            ? Utf8Preamble.Length
+            : 0;
+    }
+
+    private Record Decode(MemoryStream buffer, int offset)
+    {
         string content;
         try
         {

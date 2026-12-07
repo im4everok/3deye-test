@@ -23,7 +23,7 @@ internal sealed class Chunk
 
     public bool CanAdd(Record record)
     {
-        return EstimateRecordBytes(record) <= _maximumEstimatedBytes - _estimatedBytes;
+        return RecordMemory.EstimateBytes(record) <= _maximumEstimatedBytes - _estimatedBytes;
     }
 
     public void Add(Record record)
@@ -34,16 +34,11 @@ internal sealed class Chunk
         }
 
         _records.Add(record);
-        _estimatedBytes += EstimateRecordBytes(record);
+        _estimatedBytes += RecordMemory.EstimateBytes(record);
     }
 
     public void Sort()
     {
         _records.Sort(RecordComparer.Instance);
-    }
-
-    private static long EstimateRecordBytes(Record record)
-    {
-        return RecordMemory.EstimateBytes(record);
     }
 }

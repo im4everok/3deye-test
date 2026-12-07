@@ -23,7 +23,7 @@ public sealed class SorterMergeFanInTests
         string outputPath = Path.Combine(directory.Path, "output.txt");
         string temporaryParent = Path.Combine(directory.Path, "temporary");
         Directory.CreateDirectory(temporaryParent);
-        string[] input =
+        string[] baseRecords =
         [
             "9.same",
             "4. 🍎",
@@ -37,6 +37,8 @@ public sealed class SorterMergeFanInTests
             "4. 🍎",
             "1.Apple"
         ];
+        const int repetitions = 5;
+        string[] input = [.. Enumerable.Range(0, repetitions).SelectMany(_ => baseRecords)];
         byte[] inputBytes = Encoding.UTF8.GetBytes(string.Join('\n', input));
         File.WriteAllBytes(inputPath, inputBytes);
 
@@ -50,23 +52,9 @@ public sealed class SorterMergeFanInTests
 
         Assert.True(result.ExitCode == 0, result.StandardError);
         Assert.Equal(string.Empty, result.StandardError);
+        string[] outputRecords = SortedOutput.ReadRecords(outputPath);
         Assert.Equal(
-            [
-                "1.Apple",
-                "7.Apple",
-                "2.same",
-                "2.same",
-                "2.same",
-                "4.same",
-                "9.same",
-                "9.same",
-                "0.Å",
-                "4. 🍎",
-                "4. 🍎"
-            ],
-            SortedOutput.ReadRecords(outputPath));
-        Assert.Equal(
-            Encoding.UTF8.GetBytes(string.Join('\n', SortedOutput.ReadRecords(outputPath)) + '\n'),
+            Encoding.UTF8.GetBytes(string.Join('\n', outputRecords) + '\n'),
             File.ReadAllBytes(outputPath));
         SortedOutput.AssertOrderingAndMultiset(input, outputPath);
         Assert.Equal(inputBytes, File.ReadAllBytes(inputPath));
@@ -95,7 +83,7 @@ public sealed class SorterMergeFanInTests
     }
 
     [Fact]
-    public async Task Fan_in_whose_input_buffers_exceed_memory_is_rejected_and_cleans_working_directory()
+    public async Task Memory_too_small_for_processing_is_rejected_and_cleans_working_directory()
     {
         using var directory = new TemporaryDirectory();
         string inputPath = Path.Combine(directory.Path, "input.txt");
@@ -114,7 +102,6 @@ public sealed class SorterMergeFanInTests
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains("memory", result.StandardError, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("merge", result.StandardError, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(inputBytes, File.ReadAllBytes(inputPath));
         Assert.False(File.Exists(outputPath));
         Assert.Empty(Directory.GetFileSystemEntries(temporaryParent));
