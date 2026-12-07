@@ -1,10 +1,12 @@
 using System.Globalization;
 using System.Text;
+using ConsoleApplications;
 
 namespace Generator;
 
 internal static class GeneratorApplication
 {
+    private const string Usage = "Usage: Generator --output <path> --size <bytes> [--seed <integer>]";
     private static readonly UTF8Encoding Utf8 = new(false);
     private static readonly string[] Words =
     [
@@ -31,26 +33,12 @@ internal static class GeneratorApplication
 
     private static (string OutputPath, long Size, int Seed) ParseArguments(string[] args)
     {
-        if (args.Length == 0 || args.Length % 2 != 0)
-        {
-            throw new ArgumentException("Usage: Generator --output <path> --size <bytes> [--seed <integer>]");
-        }
-
-        Dictionary<string, string> options = new(StringComparer.Ordinal);
-        for (int index = 0; index < args.Length; index += 2)
-        {
-            string option = args[index];
-            if (option is not "--output" and not "--size" and not "--seed")
-            {
-                throw new ArgumentException(
-                    $"Unknown option '{option}'. Usage: Generator --output <path> --size <bytes> [--seed <integer>]");
-            }
-
-            if (!options.TryAdd(option, args[index + 1]))
-            {
-                throw new ArgumentException($"Option '{option}' was provided more than once.");
-            }
-        }
+        Dictionary<string, string> options = PairedOptionParser.Parse(
+            args,
+            Usage,
+            "--output",
+            "--size",
+            "--seed");
 
         if (!options.TryGetValue("--output", out string? output) || string.IsNullOrWhiteSpace(output) ||
             !options.TryGetValue("--size", out string? sizeText) || string.IsNullOrWhiteSpace(sizeText))

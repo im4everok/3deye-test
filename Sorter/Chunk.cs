@@ -44,6 +44,6 @@ internal sealed class Chunk
 
     private static long EstimateRecordBytes(Record record)
     {
-        return 128L + 2L * ((long)record.Content.Length + record.Text.Length);
+        return RecordMemory.EstimateBytes(record);
     }
 }

@@ -67,7 +67,7 @@ public sealed class SorterOperationalSafetyTests
         [
             "--input", inputPath,
             "--output", outputPath,
-            "--memory", "4096",
+            "--memory", "200704",
             "--workers", "2",
             "--temp-directory", temporaryParent,
             "--merge-fan-in", "2"
@@ -82,6 +82,73 @@ public sealed class SorterOperationalSafetyTests
         Assert.Contains("exists", failed.StandardError, StringComparison.OrdinalIgnoreCase);
         SortedOutput.AssertOrderingAndMultiset(input, outputPath);
         Assert.Equal(inputBytes, File.ReadAllBytes(inputPath));
+        Assert.Empty(Directory.GetFileSystemEntries(temporaryParent));
+        Assert.Empty(Directory.GetFiles(directory.Path, ".sorter-*.tmp"));
+    }
+
+    [Fact]
+    public async Task Simulated_run_write_failure_preserves_input_and_cleans_all_partial_work()
+    {
+        using var directory = new TemporaryDirectory();
+        string inputPath = Path.Combine(directory.Path, "input.txt");
+        string outputPath = Path.Combine(directory.Path, "output.txt");
+        string temporaryParent = Path.Combine(directory.Path, "temporary");
+        Directory.CreateDirectory(temporaryParent);
+        byte[] inputBytes = Encoding.UTF8.GetBytes(string.Join('\n', Enumerable.Range(0, 40)
+            .Select(index => $"{40 - index}.record-{index}")) + '\n');
+        File.WriteAllBytes(inputPath, inputBytes);
+        Dictionary<string, string> environment = new()
+        {
+            ["SORTER_TEST_FAIL_RUN_WRITE"] = "1"
+        };
+
+        ConsoleResult result = await SorterConsole.RunAsync(
+            environment,
+            "--input", inputPath,
+            "--output", outputPath,
+            "--memory", "335872",
+            "--workers", "4",
+            "--temp-directory", temporaryParent);
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("simulated", result.StandardError, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("run", result.StandardError, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("write", result.StandardError, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(inputBytes, File.ReadAllBytes(inputPath));
+        Assert.False(File.Exists(outputPath));
+        Assert.Empty(Directory.GetFileSystemEntries(temporaryParent));
+        Assert.Empty(Directory.GetFiles(directory.Path, ".sorter-*.tmp"));
+    }
+
+    [Fact]
+    public async Task Simulated_final_output_write_failure_does_not_publish_partial_output()
+    {
+        using var directory = new TemporaryDirectory();
+        string inputPath = Path.Combine(directory.Path, "input.txt");
+        string outputPath = Path.Combine(directory.Path, "output.txt");
+        string temporaryParent = Path.Combine(directory.Path, "temporary");
+        Directory.CreateDirectory(temporaryParent);
+        byte[] inputBytes = Encoding.UTF8.GetBytes("2. second\n1. first\n3. third\n");
+        File.WriteAllBytes(inputPath, inputBytes);
+        Dictionary<string, string> environment = new()
+        {
+            ["SORTER_TEST_FAIL_FINAL_OUTPUT_WRITE"] = "1"
+        };
+
+        ConsoleResult result = await SorterConsole.RunAsync(
+            environment,
+            "--input", inputPath,
+            "--output", outputPath,
+            "--memory", "133120",
+            "--workers", "1",
+            "--temp-directory", temporaryParent);
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("simulated", result.StandardError, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("output", result.StandardError, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("write", result.StandardError, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(inputBytes, File.ReadAllBytes(inputPath));
+        Assert.False(File.Exists(outputPath));
         Assert.Empty(Directory.GetFileSystemEntries(temporaryParent));
         Assert.Empty(Directory.GetFiles(directory.Path, ".sorter-*.tmp"));
     }

@@ -18,7 +18,7 @@ The normal test suite uses small temporary files. It does not require a real 100
 
 ## Quick start
 
-The following commands generate a one MiB maximum-size input and sort it with a 16 MiB approximate Chunk-data budget, four workers, and merge fan-in 128:
+The following commands generate a one MiB maximum-size input and sort it with a 16 MiB approximate sorting memory budget, four workers, and merge fan-in 128:
 
 ```powershell
 dotnet run --project .\Generator\Generator.csproj --configuration Release -- --output .\records.txt --size 1048576 --seed 42
@@ -62,7 +62,7 @@ Sorter --input <path> --output <path> [--memory <bytes>] [--workers <count>] [--
 | --- | --- | --- | --- |
 | `--input` | Yes | Existing input file. It is read sequentially and is never modified. | None |
 | `--output` | Yes | New sorted output path. It must differ from the input, its parent directory must exist, and the path must not already exist. | None |
-| `--memory` | No | Positive integer approximate Chunk-data budget in **bytes**. | `268435456` bytes (256 MiB) |
+| `--memory` | No | Positive integer approximate sorting memory budget in **bytes**. | `268435456` bytes (256 MiB) |
 | `--workers` | No | Positive integer number of bounded Chunk-sorting workers. | The smaller of the logical processor count and `4` |
 | `--temp-directory` | No | Existing parent beneath which a unique Sorted Run working directory is created. | The system temporary directory |
 | `--merge-fan-in` | No | Maximum number of Sorted Runs opened by one merge pass; must be at least `2`. | `128` |
@@ -93,11 +93,13 @@ Ordering uses the complete text with deterministic `StringComparer.Ordinal` sema
 
 External sorting trades disk I/O and temporary storage for bounded memory. The Sorter reads bounded Chunks, sorts them through a bounded worker pipeline, writes binary Sorted Runs, and merges at most one current Record per open run through a priority queue. Input reading and final output remain sequential.
 
-`--memory` is an **approximate Chunk-data budget**, not an exact process-wide memory or RSS limit. The budget is shared by the Chunk being read, queued Chunks, and actively sorted Chunks. Individual allowances account for worker and queue counts and include estimated object, string, collection, and buffer overhead. Runtime, buffer, and garbage-collector costs are not a hard process-memory cap. A single pathological Record that exceeds its derived Chunk allowance fails clearly instead of being allocated without limit.
+`--memory` is an **approximate sorting memory budget**, not an exact process-wide memory or RSS limit. During Sorted Run creation, the Sorter reserves the 64 KiB input buffer and one 64 KiB Sorted Run writer buffer per worker before dividing the remaining budget among the Chunk being read, queued Chunks, and actively sorted Chunks. Individual Chunk allowances include estimated object, string, collection, and buffer overhead. Budgets too small for these reservations or the configured worker pipeline fail clearly.
 
-One worker exercises the same correctness path without requiring parallel Chunk sorting. More workers can use more CPU and can improve sorting throughput on suitable hardware, but additional parallelism is not guaranteed to be faster; disk bandwidth, small Chunks, and merge I/O can dominate. Adjust the memory budget when changing worker counts because that count participates in each Chunk allowance.
+Record reading enforces a conservative limit derived from the configured Chunk allowance while bytes are read. A pathological Record that exceeds its allowance fails before the reader grows its buffer toward the input file size; the limit is not fixed at 256 MiB and increases with the configured budget. Runtime, output-writer, and garbage-collector costs are not a hard process-memory cap.
 
-`--merge-fan-in` bounds open merge inputs and their buffers. Lower values reduce simultaneous readers but create more intermediate merge passes and disk I/O. Higher values reduce merge levels but require more file handles and aggregate merge buffers. Merge buffer sizing is bounded by the memory setting, so choose a fan-in that leaves useful space for each input buffer rather than treating the default as a universal performance optimum.
+One worker exercises the same correctness path without requiring parallel Chunk sorting. More workers can use more CPU and can improve sorting throughput on suitable hardware, but additional parallelism is not guaranteed to be faster; disk bandwidth, small Chunks, and merge I/O can dominate. Adjust the memory budget when changing worker counts because their writer buffers and Chunk slots participate in the budget.
+
+`--merge-fan-in` sets the maximum number of open merge inputs. Merge planning includes each input buffer and a conservative complete Record head with both strings, using the largest Record observed during run creation. The effective fan-in is reduced when necessary to fit that budget, but never below two; a budget that cannot merge two Runs fails clearly. Lower values reduce simultaneous readers but create more intermediate merge passes and disk I/O. Higher values reduce merge levels but require more file handles, Record heads, and aggregate merge buffers.
 
 ## Disk-space and failure behavior
 

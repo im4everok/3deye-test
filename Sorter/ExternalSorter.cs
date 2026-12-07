@@ -6,38 +6,29 @@ internal static class ExternalSorter
 {
     private const int BufferSize = 64 * 1024;
 
-    public static void Sort(
-        string inputPath,
-        string outputPath,
-        long memoryBytes,
-        int workerCount,
-        string workingDirectory,
-        int mergeFanIn)
+    public static void Sort(SorterOptions options, string workingDirectory)
     {
-        int mergeBufferSize = GetMergeBufferSize(memoryBytes, mergeFanIn);
-        List<string> runPaths = ChunkPipeline.CreateSortedRuns(
-            inputPath,
-            memoryBytes,
-            workerCount,
+        _ = MergeMemoryPlan.Create(
+            options.MemoryBytes,
+            options.MergeFanIn,
+            options.MergeFanIn,
+            maximumRecordBytes: 0);
+        ChunkSortingResult sortingResult = ChunkPipeline.CreateSortedRuns(
+            options.InputPath,
+            options.MemoryBytes,
+            options.WorkerCount,
             workingDirectory);
-        runPaths = MergeIntermediateRuns(runPaths, workingDirectory, mergeFanIn, mergeBufferSize);
-        WriteMergedOutput(runPaths, outputPath, mergeBufferSize);
-    }
-
-    private static int GetMergeBufferSize(long memoryBytes, int mergeFanIn)
-    {
-        if (mergeFanIn < 2)
-        {
-            throw new ArgumentOutOfRangeException(nameof(mergeFanIn));
-        }
-
-        long bufferSize = Math.Min((long)BufferSize, memoryBytes / mergeFanIn);
-        if (bufferSize == 0)
-        {
-            throw new ArgumentException("Memory must provide at least one byte for each merge input buffer.");
-        }
-
-        return (int)bufferSize;
+        MergeMemoryPlan mergePlan = MergeMemoryPlan.Create(
+            options.MemoryBytes,
+            options.MergeFanIn,
+            sortingResult.RunPaths.Count,
+            sortingResult.MaximumRecordBytes);
+        List<string> runPaths = MergeIntermediateRuns(
+            sortingResult.RunPaths,
+            workingDirectory,
+            mergePlan.FanIn,
+            mergePlan.BufferSize);
+        WriteMergedOutput(runPaths, options.OutputPath, mergePlan.BufferSize);
     }
 
     private static List<string> MergeIntermediateRuns(
@@ -96,7 +87,8 @@ internal static class ExternalSorter
                     runPaths,
                     record =>
                     {
-                        writer.Write(record.Content);
+                        writer.Write(record.OriginalContent);
+                        WriteFailureSimulation.OnFinalOutputRecord();
                         writer.Write('\n');
                     },
                     mergeBufferSize);

@@ -50,10 +50,11 @@ public sealed class SorterParallelSortTests
             (4, multipleWorkerOutputPath)
         })
         {
+            string memoryBytes = (8192 + (workers + 1L) * 64 * 1024).ToString(CultureInfo.InvariantCulture);
             ConsoleResult result = await SorterConsole.RunAsync(
                 "--input", inputPath,
                 "--output", outputPath,
-                "--memory", "8192",
+                "--memory", memoryBytes,
                 "--workers", workers.ToString(CultureInfo.InvariantCulture),
                 "--temp-directory", temporaryParent);
 
@@ -81,7 +82,7 @@ public sealed class SorterParallelSortTests
         ConsoleResult result = await SorterConsole.RunAsync(
             "--input", inputPath,
             "--output", outputPath,
-            "--memory", "8192",
+            "--memory", "335872",
             "--workers", "4",
             "--temp-directory", temporaryParent);
 

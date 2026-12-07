@@ -1,12 +1,8 @@
-using System.Text;
-
 namespace Sorter;
 
 internal sealed class SortedRunWriter : IDisposable
 {
     private const int BufferSize = 64 * 1024;
-    private const byte RecordMarker = 1;
-    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     private readonly BinaryWriter _writer;
 
     public SortedRunWriter(string path, int bufferSize = BufferSize)
@@ -20,7 +16,7 @@ internal sealed class SortedRunWriter : IDisposable
             FileOptions.SequentialScan);
         try
         {
-            _writer = new BinaryWriter(stream, StrictUtf8);
+            _writer = new BinaryWriter(stream, SortedRunFormat.StrictUtf8);
         }
         catch
         {
@@ -31,10 +27,8 @@ internal sealed class SortedRunWriter : IDisposable
 
     public void Write(Record record)
     {
-        _writer.Write(RecordMarker);
-        _writer.Write(record.Number);
-        _writer.Write(record.Text);
-        _writer.Write(record.Content);
+        WriteFailureSimulation.OnSortedRunRecord();
+        SortedRunFormat.Write(_writer, record);
     }
 
     public void Dispose()

@@ -2,9 +2,8 @@ using System.Text;
 
 namespace Sorter;
 
-internal sealed class RecordReader(Stream stream)
+internal sealed class RecordReader(Stream stream, long maximumRecordBytes)
 {
-    private const int MaximumRecordBytes = 256 * 1024 * 1024;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     private int _lineNumber;
 
@@ -19,7 +18,19 @@ internal sealed class RecordReader(Stream stream)
             int next = stream.ReadByte();
             if (next < 0)
             {
-                return hasInput ? Decode(buffer) : null;
+                if (!hasInput)
+                {
+                    return null;
+                }
+
+                byte[] bytes = buffer.GetBuffer();
+                if (_lineNumber == 1 && buffer.Length == 3 &&
+                    bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+                {
+                    return null;
+                }
+
+                return Decode(buffer);
             }
 
             if (!hasInput)
@@ -39,9 +50,10 @@ internal sealed class RecordReader(Stream stream)
                 return Decode(buffer);
             }
 
-            if (buffer.Length == MaximumRecordBytes)
+            if (buffer.Length >= maximumRecordBytes)
             {
-                throw new InvalidDataException($"Line {_lineNumber}: Record exceeds the 256 MB size limit.");
+                throw new InvalidDataException(
+                    $"Line {_lineNumber}: Record exceeds the configured Chunk memory allowance.");
             }
 
             buffer.WriteByte((byte)next);

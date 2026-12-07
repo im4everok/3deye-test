@@ -36,7 +36,7 @@ public sealed class RecordParserTests
 
         Assert.Equal(number, record.Number);
         Assert.Equal(text, record.Text);
-        Assert.Equal(content, record.Content);
+        Assert.Equal(content, record.OriginalContent);
     }
 
     [Theory]

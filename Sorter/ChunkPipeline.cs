@@ -8,19 +8,27 @@ internal static class ChunkPipeline
 {
     private const int BufferSize = 64 * 1024;
 
-    public static List<string> CreateSortedRuns(
+    public static ChunkSortingResult CreateSortedRuns(
         string inputPath,
         long memoryBytes,
         int workerCount,
         string workingDirectory)
     {
         int queueCapacity = workerCount;
+        long reservedBufferBytes = ((long)workerCount + 1) * BufferSize;
+        long chunkMemoryBytes = memoryBytes - reservedBufferBytes;
+        if (chunkMemoryBytes <= 0)
+        {
+            throw new InvalidDataException(
+                "Memory is too small for the input buffer and one Sorted Run writer buffer per worker.");
+        }
+
         long chunkSlotCount = checked(2L * workerCount + 2);
-        long chunkAllowance = memoryBytes / chunkSlotCount;
+        long chunkAllowance = chunkMemoryBytes / chunkSlotCount;
         if (chunkAllowance <= 0)
         {
             throw new InvalidDataException(
-                "Memory is too small for the configured worker count and bounded Chunk queue.");
+                "Memory is too small for the configured worker count and bounded Chunk queue after reserving I/O buffers.");
         }
 
         return CreateSortedRunsAsync(
@@ -31,7 +39,7 @@ internal static class ChunkPipeline
             workingDirectory).GetAwaiter().GetResult();
     }
 
-    private static async Task<List<string>> CreateSortedRunsAsync(
+    private static async Task<ChunkSortingResult> CreateSortedRunsAsync(
         string inputPath,
         long chunkAllowance,
         int workerCount,
@@ -45,6 +53,7 @@ internal static class ChunkPipeline
             FullMode = BoundedChannelFullMode.Wait
         });
         ConcurrentBag<string> runPaths = [];
+        long observedMaximumRecordBytes = 0;
         using CancellationTokenSource cancellation = new();
         Exception? failure = null;
 
@@ -78,11 +87,14 @@ internal static class ChunkPipeline
                 cancellation.Token)));
         }
 
-        tasks[^1] = ObserveFailures(() => ReadChunksAsync(
-            inputPath,
-            chunkAllowance,
-            channel.Writer,
-            cancellation.Token));
+        tasks[^1] = ObserveFailures(async () =>
+        {
+            observedMaximumRecordBytes = await ReadChunksAsync(
+                inputPath,
+                chunkAllowance,
+                channel.Writer,
+                cancellation.Token);
+        });
         await Task.WhenAll(tasks);
 
         if (failure is not null)
@@ -90,10 +102,10 @@ internal static class ChunkPipeline
             ExceptionDispatchInfo.Capture(failure).Throw();
         }
 
-        return runPaths.ToList();
+        return new ChunkSortingResult(runPaths.ToList(), observedMaximumRecordBytes);
     }
 
-    private static async Task ReadChunksAsync(
+    private static async Task<long> ReadChunksAsync(
         string inputPath,
         long chunkAllowance,
         ChannelWriter<ChunkWorkItem> writer,
@@ -102,6 +114,7 @@ internal static class ChunkPipeline
         try
         {
             Chunk chunk = new(chunkAllowance);
+            long maximumRecordBytes = 0;
             long runNumber = 0;
             using FileStream stream = new(
                 inputPath,
@@ -110,9 +123,10 @@ internal static class ChunkPipeline
                 FileShare.Read,
                 BufferSize,
                 FileOptions.SequentialScan);
-            RecordReader reader = new(stream);
+            RecordReader reader = new(stream, RecordMemory.GetMaximumUtf8Bytes(chunkAllowance));
             while (reader.Read() is Record record)
             {
+                maximumRecordBytes = Math.Max(maximumRecordBytes, RecordMemory.EstimateBytes(record));
                 if (!chunk.CanAdd(record) && chunk.Count > 0)
                 {
                     await writer.WriteAsync(new ChunkWorkItem(chunk, runNumber++), cancellationToken);
@@ -132,6 +146,8 @@ internal static class ChunkPipeline
             {
                 await writer.WriteAsync(new ChunkWorkItem(chunk, runNumber), cancellationToken);
             }
+
+            return maximumRecordBytes;
         }
         finally
         {

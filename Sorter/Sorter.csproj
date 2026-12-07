@@ -7,4 +7,9 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <Compile Include="..\CommandLine\PairedOptionParser.cs" Link="PairedOptionParser.cs" />
+    <InternalsVisibleTo Include="Sorter.Tests" />
+  </ItemGroup>
+
 </Project>

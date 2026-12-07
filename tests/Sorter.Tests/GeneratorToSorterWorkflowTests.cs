@@ -42,10 +42,11 @@ public sealed class GeneratorToSorterWorkflowTests
         foreach (int workers in new[] { 1, 4 })
         {
             string outputPath = Path.Combine(directory.Path, $"sorted-{workers}.txt");
+            string memoryBytes = (5000 + (workers + 1L) * 64 * 1024).ToString(CultureInfo.InvariantCulture);
             ConsoleResult sorted = await SorterConsole.RunAsync(
                 "--input", inputPath,
                 "--output", outputPath,
-                "--memory", "5000",
+                "--memory", memoryBytes,
                 "--workers", workers.ToString(CultureInfo.InvariantCulture),
                 "--temp-directory", temporaryParent,
                 "--merge-fan-in", "2");

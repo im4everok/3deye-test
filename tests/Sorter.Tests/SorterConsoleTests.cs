@@ -141,6 +141,22 @@ public sealed class SorterConsoleTests
     }
 
     [Fact]
+    public async Task Bom_only_input_creates_an_empty_output()
+    {
+        using var directory = new TemporaryDirectory();
+        string inputPath = Path.Combine(directory.Path, "input.txt");
+        string outputPath = Path.Combine(directory.Path, "output.txt");
+        File.WriteAllBytes(inputPath, [0xEF, 0xBB, 0xBF]);
+
+        ConsoleResult result = await SorterConsole.RunAsync("--input", inputPath, "--output", outputPath);
+
+        Assert.True(result.ExitCode == 0, result.StandardError);
+        Assert.Equal(string.Empty, result.StandardError);
+        Assert.Empty(File.ReadAllBytes(outputPath));
+        SortedOutput.AssertOrderingAndMultiset([], outputPath);
+    }
+
+    [Fact]
     public async Task Single_unterminated_record_keeps_its_delimiter_and_gains_lf()
     {
         using var directory = new TemporaryDirectory();
