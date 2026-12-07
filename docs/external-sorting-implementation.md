@@ -1,6 +1,6 @@
 # External sorting implementation guide
 
-This guide explains how the current Generator and Sorter implementations work, where batching and parallelism happen, and how the resource options trade CPU, RAM, temporary disk space, and disk I/O.
+This guide explains how the current Generator and Sorter implementations work, where batching and parallelism happen, and how the resource options trade CPU, RAM, temporary disk space, and disk I/O. Start with the [terminology and walkthrough](external-sorting-terminology.md) if Chunks, Sorted Runs, Record heads, buffers, or merge levels are unfamiliar.
 
 ## 1. Architecture: vertical slices with logical responsibilities
 

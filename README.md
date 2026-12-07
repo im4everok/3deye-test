@@ -5,6 +5,8 @@ This solution contains two independent .NET 10 console applications:
 - **Generator** writes reproducible number-and-text Records without exceeding a maximum byte count.
 - **Sorter** orders Records with bounded-memory external sorting, binary Sorted Runs, bounded parallel Chunk sorting, and bounded merge fan-in.
 
+For a plain-language explanation, start with [external sorting terminology and walkthrough](docs/external-sorting-terminology.md). The [implementation guide](docs/external-sorting-implementation.md) adds exact memory formulas and class-level details.
+
 ## Build and test
 
 Install the .NET 10 SDK, then run these commands from the repository root:
