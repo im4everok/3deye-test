@@ -33,7 +33,7 @@ public sealed class SorterExternalSortTests
         ConsoleResult result = await SorterConsole.RunAsync(
             "--input", inputPath,
             "--output", outputPath,
-            "--memory", "2048",
+            "--memory", "133120",
             "--workers", "1",
             "--temp-directory", temporaryParent);
 
@@ -87,13 +87,39 @@ public sealed class SorterExternalSortTests
         ConsoleResult result = await SorterConsole.RunAsync(
             "--input", inputPath,
             "--output", outputPath,
-            "--memory", "2048",
+            "--memory", "133120",
             "--workers", "1",
             "--temp-directory", temporaryParent);
 
         Assert.True(result.ExitCode == 0, result.StandardError);
         Assert.Equal(ordered, SortedOutput.ReadRecords(outputPath));
         SortedOutput.AssertOrderingAndMultiset(input, outputPath);
+        Assert.Empty(Directory.GetFileSystemEntries(temporaryParent));
+    }
+
+    [Fact]
+    public async Task Memory_that_cannot_cover_input_and_worker_io_buffers_fails_clearly()
+    {
+        using var directory = new TemporaryDirectory();
+        string inputPath = Path.Combine(directory.Path, "input.txt");
+        string outputPath = Path.Combine(directory.Path, "output.txt");
+        string temporaryParent = Path.Combine(directory.Path, "temporary");
+        Directory.CreateDirectory(temporaryParent);
+        byte[] inputBytes = Encoding.UTF8.GetBytes("1.A\n");
+        File.WriteAllBytes(inputPath, inputBytes);
+
+        ConsoleResult result = await SorterConsole.RunAsync(
+            "--input", inputPath,
+            "--output", outputPath,
+            "--memory", "65536",
+            "--workers", "1",
+            "--temp-directory", temporaryParent);
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("memory", result.StandardError, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("buffer", result.StandardError, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(inputBytes, File.ReadAllBytes(inputPath));
+        Assert.False(File.Exists(outputPath));
         Assert.Empty(Directory.GetFileSystemEntries(temporaryParent));
     }
 
@@ -111,7 +137,7 @@ public sealed class SorterExternalSortTests
         ConsoleResult result = await SorterConsole.RunAsync(
             "--input", inputPath,
             "--output", outputPath,
-            "--memory", "2048",
+            "--memory", "133120",
             "--workers", "1",
             "--temp-directory", temporaryParent);
 
@@ -139,7 +165,7 @@ public sealed class SorterExternalSortTests
         ConsoleResult result = await SorterConsole.RunAsync(
             "--input", inputPath,
             "--output", outputPath,
-            "--memory", "2048",
+            "--memory", "133120",
             "--workers", "1",
             "--temp-directory", temporaryParent);
 

@@ -4,9 +4,6 @@ namespace Sorter;
 
 internal static class StorageSpace
 {
-    private const long MaximumLengthPrefixBytes = 5;
-    private const long RecordSerializationOverheadBytes = 9 + 2 * MaximumLengthPrefixBytes;
-
     public static void Validate(string inputPath, string outputPath, string temporaryDirectory)
     {
         long inputBytes = new FileInfo(inputPath).Length;
@@ -44,7 +41,7 @@ internal static class StorageSpace
         long maximumRecords = SaturatingAdd(inputBytes / 4, 1);
         long serializedRunBytes = SaturatingAdd(
             SaturatingMultiply(inputBytes, 2),
-            SaturatingMultiply(maximumRecords, RecordSerializationOverheadBytes));
+            SaturatingMultiply(maximumRecords, SortedRunFormat.SerializedRecordOverheadBytes));
         return SaturatingMultiply(serializedRunBytes, 2);
     }
 

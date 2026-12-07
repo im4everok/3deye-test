@@ -1,9 +1,13 @@
 using System.Globalization;
+using ConsoleApplications;
 
 namespace Sorter;
 
 internal static class SorterApplication
 {
+    private const string Usage =
+        "Usage: Sorter --input <path> --output <path> [--memory <bytes>] [--workers <count>] " +
+        "[--temp-directory <path>] [--merge-fan-in <count>]";
     private const long DefaultMemoryBytes = 256L * 1024 * 1024;
     private const int DefaultMergeFanIn = 128;
     private static readonly int DefaultWorkerCount = Math.Min(Environment.ProcessorCount, 4);
@@ -18,13 +22,7 @@ internal static class SorterApplication
             Directory.CreateDirectory(workingDirectory);
             try
             {
-                ExternalSorter.Sort(
-                    options.InputPath,
-                    options.OutputPath,
-                    options.MemoryBytes,
-                    options.WorkerCount,
-                    workingDirectory,
-                    options.MergeFanIn);
+                ExternalSorter.Sort(options, workingDirectory);
             }
             finally
             {
@@ -42,31 +40,15 @@ internal static class SorterApplication
 
     private static SorterOptions ParseArguments(string[] args)
     {
-        if (args.Length == 0 || args.Length % 2 != 0)
-        {
-            throw new ArgumentException(
-                "Usage: Sorter --input <path> --output <path> [--memory <bytes>] [--workers <count>] " +
-                "[--temp-directory <path>] [--merge-fan-in <count>]");
-        }
-
-        Dictionary<string, string> options = new(StringComparer.Ordinal);
-        for (int index = 0; index < args.Length; index += 2)
-        {
-            string option = args[index];
-            if (option is not "--input" and not "--output" and not "--memory" and not "--workers" and
-                not "--temp-directory" and not "--merge-fan-in")
-            {
-                throw new ArgumentException(
-                    $"Unknown option '{option}'. Usage: Sorter --input <path> --output <path> " +
-                    "[--memory <bytes>] [--workers <count>] [--temp-directory <path>] " +
-                    "[--merge-fan-in <count>]");
-            }
-
-            if (!options.TryAdd(option, args[index + 1]))
-            {
-                throw new ArgumentException($"Option '{option}' was provided more than once.");
-            }
-        }
+        Dictionary<string, string> options = PairedOptionParser.Parse(
+            args,
+            Usage,
+            "--input",
+            "--output",
+            "--memory",
+            "--workers",
+            "--temp-directory",
+            "--merge-fan-in");
 
         if (!options.TryGetValue("--input", out string? input) || string.IsNullOrWhiteSpace(input) ||
             !options.TryGetValue("--output", out string? output) || string.IsNullOrWhiteSpace(output))
@@ -134,12 +116,4 @@ internal static class SorterApplication
 
         return new SorterOptions(inputPath, outputPath, memoryBytes, workerCount, temporaryParent, mergeFanIn);
     }
-
-    private sealed record SorterOptions(
-        string InputPath,
-        string OutputPath,
-        long MemoryBytes,
-        int WorkerCount,
-        string TemporaryDirectory,
-        int MergeFanIn);
 }

@@ -1,0 +1,9 @@
+namespace Sorter;
+
+internal sealed record SorterOptions(
+    string InputPath,
+    string OutputPath,
+    long MemoryBytes,
+    int WorkerCount,
+    string TemporaryDirectory,
+    int MergeFanIn);

@@ -43,7 +43,8 @@ public sealed class SorterMergeFanInTests
         ConsoleResult result = await SorterConsole.RunAsync(
             "--input", inputPath,
             "--output", outputPath,
-            "--memory", "8192",
+            "--memory", "139264",
+            "--workers", "1",
             "--temp-directory", temporaryParent,
             "--merge-fan-in", "2");
 
