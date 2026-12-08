@@ -1,6 +1,6 @@
-namespace Sorter;
+namespace LargeFileSorting.Application.Sorting;
 
-internal sealed record MergeMemoryPlan(int FanIn, int BufferSize)
+public sealed record MergeMemoryPlan(int FanIn, int BufferSize)
 {
     public const int MinimumFanIn = 2;
     private const long MinimumBufferSizeBytes = 1;

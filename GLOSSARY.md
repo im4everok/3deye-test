@@ -2,6 +2,13 @@
 
 This context covers generating number-and-text Records and ordering arbitrarily large Record collections through bounded external sorting.
 
+## Code map
+
+- `Application/Records` defines Record rules; `Infrastructure/Records` reads them from UTF-8 files.
+- `Application/Generation` creates duplicate pairs; `Infrastructure/Generation` stages and publishes their text output.
+- `Application/Sorting` owns Chunks, Sorted Run creation and merging decisions; `Infrastructure/Sorting` owns their concrete file formats and I/O.
+- `Generator` and `Sorter` are the command-line entry points.
+
 ## Language
 
 **Record**:

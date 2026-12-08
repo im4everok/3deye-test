@@ -1,4 +1,7 @@
 using System.Globalization;
+using LargeFileSorting.Application.Records;
+using LargeFileSorting.Application.Sorting;
+using Record = LargeFileSorting.Application.Records.Record;
 
 namespace Sorter.Tests;
 

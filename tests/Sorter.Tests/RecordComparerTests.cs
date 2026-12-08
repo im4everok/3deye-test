@@ -1,3 +1,6 @@
+using LargeFileSorting.Application.Records;
+using Record = LargeFileSorting.Application.Records.Record;
+
 namespace Sorter.Tests;
 
 public sealed class RecordComparerTests

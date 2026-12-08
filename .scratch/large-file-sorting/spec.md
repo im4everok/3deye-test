@@ -52,10 +52,10 @@ The public console interfaces are the primary verification seam. A caller can ge
 
 ### Solution and module structure
 
-- Build one .NET 10 solution with two console executables named Generator and Sorter, plus an automated test project.
-- Treat each executable as one vertical feature slice. Keep generation behavior together in the Generator and parsing, run creation, merging, and sort orchestration together in the Sorter.
-- Keep command-line composition separate from generation and sorting logic. Do not introduce controllers, repositories, service locators, or interfaces that have only one foreseeable implementation.
-- Use streams and small behavior-focused components as test seams where useful. Do not create a shared abstraction solely to make the two applications look architecturally symmetrical.
+- Build one .NET 10 solution with two thin console executables named Generator and Sorter, Application and Infrastructure class libraries, and an automated test project.
+- Organize both libraries into Records, Generation, and Sorting feature folders as applicable. Application owns Record rules, options, generation, and sorting algorithms; Infrastructure owns concrete file and storage adapters.
+- Keep command-line parsing, diagnostics, and composition in the executables. Infrastructure references Application, but Application does not reference Infrastructure.
+- Use small behavior-focused output and sorting-file ports at the Application/Infrastructure seam. Do not introduce controllers, repositories, service locators, dependency-injection containers, or a general-purpose file-system abstraction.
 - Installing and verifying the .NET 10 SDK is a prerequisite because the current environment does not expose a `dotnet` command on its PATH.
 
 ### Command-line contracts

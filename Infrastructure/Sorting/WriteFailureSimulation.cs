@@ -1,4 +1,4 @@
-namespace Sorter;
+namespace LargeFileSorting.Infrastructure.Sorting;
 
 internal static class WriteFailureSimulation
 {

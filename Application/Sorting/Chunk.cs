@@ -1,4 +1,6 @@
-namespace Sorter;
+using LargeFileSorting.Application.Records;
+
+namespace LargeFileSorting.Application.Sorting;
 
 internal sealed class Chunk
 {

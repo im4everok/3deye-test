@@ -1,3 +1,5 @@
+using LargeFileSorting.Application.Sorting;
+
 namespace Sorter.Tests;
 
 public sealed class MergeMemoryPlanTests

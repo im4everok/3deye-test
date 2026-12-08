@@ -7,6 +7,22 @@ This solution contains two independent .NET 10 console applications:
 
 For a plain-language explanation, start with [external sorting terminology and walkthrough](docs/external-sorting-terminology.md). The [implementation guide](docs/external-sorting-implementation.md) adds exact memory formulas and class-level details.
 
+## Project structure
+
+| Project or folder | What it contains |
+| --- | --- |
+| `Application/Records` | Record model, parsing, comparison, and memory estimates |
+| `Application/Generation` | Seeded duplicate-pair generation and its output port |
+| `Application/Sorting` | Options, Chunks, bounded parallel sorting, merge planning, and merging |
+| `Infrastructure/Records` | UTF-8 file input through `RecordReader` |
+| `Infrastructure/Generation` | Staged text generation output and publication |
+| `Infrastructure/Sorting` | File adapters, binary Sorted Runs, staged sorted output, storage checks, and cleanup |
+| `Generator`, `Sorter` | Thin console applications for arguments, diagnostics, and composition |
+| `CommandLine` | The paired-option parser linked into both console applications |
+| `tests/Sorter.Tests` | Public console tests plus focused Record and memory-planning tests |
+
+Both console applications reference Application and Infrastructure. Infrastructure references Application; Application does not reference Infrastructure. The console applications compose the algorithms with file adapters through `IGenerationOutput` and `ISortingFiles`.
+
 ## Build and test
 
 Install the .NET 10 SDK, then run these commands from the repository root:

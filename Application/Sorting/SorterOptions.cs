@@ -1,6 +1,6 @@
-namespace Sorter;
+namespace LargeFileSorting.Application.Sorting;
 
-internal sealed record SorterOptions(
+public sealed record SorterOptions(
     string InputPath,
     string OutputPath,
     long MemoryBytes,

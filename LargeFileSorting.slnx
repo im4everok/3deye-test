@@ -1,7 +1,9 @@
 <Solution>
+  <Project Path="Application/LargeFileSorting.Application.csproj" />
+  <Project Path="Infrastructure/LargeFileSorting.Infrastructure.csproj" />
+  <Project Path="Generator/Generator.csproj" />
+  <Project Path="Sorter/Sorter.csproj" />
   <Folder Name="/tests/">
     <Project Path="tests/Sorter.Tests/Sorter.Tests.csproj" />
   </Folder>
-  <Project Path="Generator/Generator.csproj" />
-  <Project Path="Sorter/Sorter.csproj" />
 </Solution>
