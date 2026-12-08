@@ -3,7 +3,7 @@
 This solution contains two independent .NET 10 console applications:
 
 - **Generator** writes reproducible number-and-text Records without exceeding a maximum byte count.
-- **Sorter** orders Records with bounded-memory external sorting, binary Sorted Runs, bounded parallel Chunk sorting, and bounded merge fan-in.
+- **Sorter** orders Records with bounded-memory external sorting, binary SortedFiles, bounded parallel RecordBatch sorting, and a bounded maximum file count per merge.
 
 For a plain-language explanation, start with [external sorting terminology and walkthrough](docs/external-sorting-terminology.md). The [implementation guide](docs/external-sorting-implementation.md) adds exact memory formulas and class-level details.
 
@@ -13,10 +13,10 @@ For a plain-language explanation, start with [external sorting terminology and w
 | --- | --- |
 | `Application/Records` | Record model, parsing, comparison, and memory estimates |
 | `Application/Generation` | Seeded duplicate-pair generation and its output port |
-| `Application/Sorting` | Options, Chunks, bounded parallel sorting, merge planning, and merging |
+| `Application/Sorting` | Options, RecordBatches, bounded parallel sorting, merge planning, and merging |
 | `Infrastructure/Records` | UTF-8 file input through `RecordReader` |
 | `Infrastructure/Generation` | Staged text generation output and publication |
-| `Infrastructure/Sorting` | File adapters, binary Sorted Runs, staged sorted output, storage checks, and cleanup |
+| `Infrastructure/Sorting` | File adapters, binary SortedFiles, staged sorted output, storage checks, and cleanup |
 | `Generator`, `Sorter` | Thin console applications for arguments, diagnostics, and composition |
 | `CommandLine` | The paired-option parser linked into both console applications |
 | `tests/Sorter.Tests` | Public console tests plus focused Record and memory-planning tests |
@@ -36,11 +36,11 @@ The normal test suite uses small temporary files. It does not require a real 100
 
 ## Quick start
 
-The following commands generate a one MiB maximum-size input and sort it with a 16 MiB approximate sorting memory budget, four workers, and merge fan-in 128:
+The following commands generate a one MiB maximum-size input and sort it with a 16 MiB approximate sorting memory budget, four workers, and a maximum of 128 files per merge:
 
 ```powershell
 dotnet run --project .\Generator\Generator.csproj --configuration Release -- --output .\records.txt --size 1048576 --seed 42
-dotnet run --project .\Sorter\Sorter.csproj --configuration Release -- --input .\records.txt --output .\sorted.txt --memory 16777216 --workers 4 --temp-directory . --merge-fan-in 128
+dotnet run --project .\Sorter\Sorter.csproj --configuration Release -- --input .\records.txt --output .\sorted.txt --memory 16777216 --workers 4 --temp-directory . --max-files-per-merge 128
 ```
 
 Run the commands from the repository root. The output parent and `--temp-directory` must already exist, and neither requested output may already exist. The Sorter creates and removes its own unique working directory beneath the selected temporary parent.
@@ -49,7 +49,7 @@ After building, the applications can also be run directly:
 
 ```powershell
 dotnet .\Generator\bin\Release\net10.0\Generator.dll --output .\records.txt --size 1048576 --seed 42
-dotnet .\Sorter\bin\Release\net10.0\Sorter.dll --input .\records.txt --output .\sorted.txt --memory 16777216 --workers 4 --temp-directory . --merge-fan-in 128
+dotnet .\Sorter\bin\Release\net10.0\Sorter.dll --input .\records.txt --output .\sorted.txt --memory 16777216 --workers 4 --temp-directory . --max-files-per-merge 128
 ```
 
 ## Generator
@@ -66,14 +66,14 @@ Generator --output <path> --size <bytes> [--seed <integer>]
 
 Generator prints `Seed: <integer>` to standard output after successful generation. Using the reported seed with the same size reproduces the file. A failed generation does not print a seed.
 
-Generation writes Records in pairs. Both Records in a pair have identical text and independently generated non-negative numbers. Every emitted Record is complete and LF-terminated. UTF-8 multibyte characters and the LF byte are included in size accounting.
+Generation writes Records in pairs. Both Records in a pair have identical text and independently generated non-negative numbers. Every written Record is complete and LF-terminated. UTF-8 multibyte characters and the LF byte are included in size accounting.
 
 `--size` is a maximum, not an exact target. A pair is written only when both complete Records fit, so the file can be smaller than requested by less than the next pair. There is no padding or truncation. A target too small for the initial pair fails without publishing an output or leaving its staging file.
 
 ## Sorter
 
 ```text
-Sorter --input <path> --output <path> [--memory <bytes>] [--workers <count>] [--temp-directory <path>] [--merge-fan-in <count>]
+Sorter --input <path> --output <path> [--memory <bytes>] [--workers <count>] [--temp-directory <path>] [--max-files-per-merge <count>]
 ```
 
 | Option | Required | Meaning | Default |
@@ -81,11 +81,11 @@ Sorter --input <path> --output <path> [--memory <bytes>] [--workers <count>] [--
 | `--input` | Yes | Existing input file. It is read sequentially and is never modified. | None |
 | `--output` | Yes | New sorted output path. It must differ from the input, its parent directory must exist, and the path must not already exist. | None |
 | `--memory` | No | Positive integer approximate sorting memory budget in **bytes**. | `268435456` bytes (256 MiB) |
-| `--workers` | No | Positive integer number of bounded Chunk-sorting workers. | The smaller of the logical processor count and `4` |
-| `--temp-directory` | No | Existing parent beneath which a unique Sorted Run working directory is created. | The system temporary directory |
-| `--merge-fan-in` | No | Maximum number of Sorted Runs opened by one merge pass; must be at least `2`. | `128` |
+| `--workers` | No | Positive integer number of bounded RecordBatch-sorting workers. | The smaller of the logical processor count and `4` |
+| `--temp-directory` | No | Existing parent beneath which a unique SortedFile working directory is created. | The system temporary directory |
+| `--max-files-per-merge` | No | Maximum number of SortedFiles opened by one merge pass; must be at least `2`. | `128` |
 
-The output is staged in the destination directory and published only after the complete merge succeeds. Publication retains existing-output protection, including when another process creates the output during sorting. The input and any pre-existing output are preserved. Incomplete staging files, Sorted Runs, and the unique working directory are removed after success or failure wherever the operating system permits cleanup.
+The output is staged in the destination directory and published only after the complete merge succeeds. Publication retains existing-output protection, including when another process creates the output during sorting. The input and any pre-existing output are preserved. Incomplete staging files, SortedFiles, and the unique working directory are removed after success or failure wherever the operating system permits cleanup.
 
 ## Record format and ordering
 
@@ -109,23 +109,23 @@ Ordering uses the complete text with deterministic `StringComparer.Ordinal` sema
 
 ## Memory and concurrency guidance
 
-External sorting trades disk I/O and temporary storage for bounded memory. The Sorter reads bounded Chunks, sorts them through a bounded worker pipeline, writes binary Sorted Runs, and merges at most one current Record per open run through a priority queue. Input reading and final output remain sequential. See the [external sorting implementation guide](docs/external-sorting-implementation.md) for exact memory formulas, a five-run example, and a priority-queue walkthrough.
+External sorting trades disk I/O and temporary storage for bounded memory. The Sorter reads bounded RecordBatches, sorts them through a bounded worker pipeline, writes binary SortedFiles, and merges at most one current Record per open sorted file through a priority queue. Input reading and final output remain sequential. See the [external sorting implementation guide](docs/external-sorting-implementation.md) for exact memory formulas, a five-file example, and a priority-queue walkthrough.
 
-`--memory` is an **approximate sorting memory budget**, not an exact process-wide memory or RSS limit. During Sorted Run creation, the Sorter reserves the 64 KiB input buffer and one 64 KiB Sorted Run writer buffer per worker before dividing the remaining budget among the Chunk being read, queued Chunks, and actively sorted Chunks. Individual Chunk allowances include estimated object, string, collection, and buffer overhead. Budgets too small for these reservations or the configured worker pipeline fail clearly.
+`--memory` is an **approximate sorting memory budget**, not an exact process-wide memory or RSS limit. During SortedFile creation, the Sorter reserves the 64 KiB input buffer and one 64 KiB SortedFile writer buffer per worker before dividing the remaining budget among the RecordBatch being read, queued RecordBatches, and actively sorted RecordBatches. Individual RecordBatch allowances include estimated object, string, collection, and buffer overhead. Budgets too small for these reservations or the configured worker pipeline fail clearly.
 
-Record reading enforces a conservative limit derived from the configured Chunk allowance while bytes are read. A pathological Record that exceeds its allowance fails before the reader grows its buffer toward the input file size; the limit is not fixed at 256 MiB and increases with the configured budget. Runtime, output-writer, and garbage-collector costs are not a hard process-memory cap.
+Record reading enforces a conservative limit derived from the configured RecordBatch allowance while bytes are read. A pathological Record that exceeds its allowance fails before the reader grows its buffer toward the input file size; the limit is not fixed at 256 MiB and increases with the configured budget. Runtime, output-writer, and garbage-collector costs are not a hard process-memory cap.
 
-One worker exercises the same correctness path without requiring parallel Chunk sorting. More workers can use more CPU and can improve sorting throughput on suitable hardware, but additional parallelism is not guaranteed to be faster; disk bandwidth, small Chunks, and merge I/O can dominate. Adjust the memory budget when changing worker counts because their writer buffers and Chunk slots participate in the budget.
+One worker exercises the same correctness path without requiring parallel RecordBatch sorting. More workers can use more CPU and can improve sorting throughput on suitable hardware, but additional parallelism is not guaranteed to be faster; disk bandwidth, small RecordBatches, and merge I/O can dominate. Adjust the memory budget when changing worker counts because their writer buffers and RecordBatch slots participate in the budget.
 
-`--merge-fan-in` sets the maximum number of open merge inputs. Merge planning includes each input buffer, one intermediate output writer buffer of the same planned size, and conservative complete Record heads with both strings, using the largest Record observed during run creation. The effective fan-in is reduced when necessary to fit that budget, but never below two; a budget that cannot merge two Runs fails clearly. Lower values reduce simultaneous readers but create more intermediate merge passes and disk I/O. Higher values reduce merge levels but require more file handles, Record heads, and aggregate merge buffers.
+`--max-files-per-merge` sets the maximum number of open merge inputs. Merge planning includes each input buffer, one intermediate output writer buffer of the same planned size, and conservative complete current Records with both strings, using the largest Record observed during SortedFile creation. The effective limit is reduced when necessary to fit that budget, but never below two; a budget that cannot merge two sorted files fails clearly. Lower values reduce simultaneous readers but create more intermediate merge passes and disk I/O. Higher values reduce merge passes but require more file handles, current Records, and aggregate merge buffers.
 
 ## Disk-space and failure behavior
 
-Before processing, the Sorter conservatively estimates storage from the input byte length, the possible Record count, binary Sorted Run serialization overhead, intermediate merge copies, and final output bytes. It checks the selected temporary and output drives. Requirements are combined when both locations are on the same drive and checked separately when they are on different drives. A likely shortage produces a nonzero exit and a diagnostic naming the drive, estimated requirement, and available space.
+Before processing, the Sorter conservatively estimates storage from the input byte length, the possible Record count, binary SortedFile serialization overhead, intermediate merge copies, and final output bytes. It checks the selected temporary and output drives. Requirements are combined when both locations are on the same drive and checked separately when they are on different drives. A likely shortage produces a nonzero exit and a diagnostic naming the drive, estimated requirement, and available space.
 
 This preflight is deliberately conservative and is not a guarantee against later disk-full failures. Other processes, quotas, changing free space, and runtime I/O errors can still prevent completion. Disk-full and other I/O failures return nonzero, retain the original input and existing output, and use the same staging and temporary-resource cleanup paths.
 
-With untouched input and separate output, the conservative **additional-space budget** is the actual temporary-run bytes, including any intermediate Sorted Runs, plus the final output bytes. Actual serialized runs can be larger than the source text because they retain parsed keys and original Record content. Exhausted Sorted Runs are closed and deleted during merging, which reduces usage over time but does not prove a smaller worst-case peak.
+With untouched input and separate output, the conservative **additional-space budget** is the actual temporary SortedFile bytes, including any intermediate SortedFiles, plus the final output bytes. Actual serialized sorted files can be larger than the source text because they retain parsed keys and original Record content. Exhausted SortedFiles are closed and deleted during merging, which reduces usage over time but does not prove a smaller worst-case peak.
 
 Place `--temp-directory` on a reliable drive with sufficient free space and good sequential I/O. Separate temporary and output drives can distribute capacity and I/O, while a shared drive must have room for the combined requirement. The destination directory also needs space and permission for the staging file because publication occurs only after that file is complete.
 
@@ -137,4 +137,4 @@ Neither application has an overwrite mode. Use a new output path for every run. 
 
 ## Optional performance evaluation
 
-Performance measurements are separate from correctness tests. When comparing settings, reuse the same seeded input, memory budget, merge fan-in, and storage devices; use distinct output paths; and measure elapsed time and actual temporary-run bytes. Compare one worker with multiple workers rather than assuming that a larger worker count improves throughput.
+Performance measurements are separate from correctness tests. When comparing settings, reuse the same seeded input, memory budget, maximum files per merge, and storage devices; use distinct output paths; and measure elapsed time and actual temporary SortedFile bytes. Compare one worker with multiple workers rather than assuming that a larger worker count improves throughput.

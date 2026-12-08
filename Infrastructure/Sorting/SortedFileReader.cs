@@ -3,11 +3,11 @@ using LargeFileSorting.Application.Sorting;
 
 namespace LargeFileSorting.Infrastructure.Sorting;
 
-internal sealed class SortedRunReader : ISortedRunReader
+internal sealed class SortedFileReader : ISortedFileReader
 {
     private readonly BinaryReader _reader;
 
-    public SortedRunReader(string path, int bufferSize)
+    public SortedFileReader(string path, int bufferSize)
     {
         Path = path;
         FileStream stream = new(
@@ -19,7 +19,7 @@ internal sealed class SortedRunReader : ISortedRunReader
             FileOptions.SequentialScan);
         try
         {
-            _reader = new BinaryReader(stream, SortedRunFormat.StrictUtf8);
+            _reader = new BinaryReader(stream, SortedFileFormat.StrictUtf8);
         }
         catch
         {
@@ -32,7 +32,7 @@ internal sealed class SortedRunReader : ISortedRunReader
 
     public Record? Read()
     {
-        return SortedRunFormat.Read(_reader);
+        return SortedFileFormat.Read(_reader);
     }
 
     public void Dispose()

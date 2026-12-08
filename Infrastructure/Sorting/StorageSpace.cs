@@ -7,7 +7,7 @@ public static class StorageSpace
     private const long OutputTerminatorBytes = 1;
     private const long MinimumEncodedRecordBytes = 4;
     private const long SerializedTextCopies = 2;
-    private const long TemporaryRunCopies = 2;
+    private const long TemporarySortedFileCopies = 2;
 
     public static void Validate(string inputPath, string outputPath, string temporaryDirectory)
     {
@@ -25,14 +25,14 @@ public static class StorageSpace
             ValidateAvailableSpace(
                 outputDrive,
                 SaturatingAdd(outputBytes, temporaryBytes),
-                "temporary Sorted Runs, intermediate merges, and the staged output");
+                "temporary sorted files, intermediate merges, and the staged output");
             return;
         }
 
         ValidateAvailableSpace(
             temporaryDrive,
             temporaryBytes,
-            "temporary Sorted Runs and intermediate merges");
+            "temporary sorted files and intermediate merges");
         ValidateAvailableSpace(outputDrive, outputBytes, "the staged output");
     }
 
@@ -44,10 +44,10 @@ public static class StorageSpace
         }
 
         long maximumRecords = SaturatingAdd(inputBytes / MinimumEncodedRecordBytes, 1);
-        long serializedRunBytes = SaturatingAdd(
+        long serializedSortedFileBytes = SaturatingAdd(
             SaturatingMultiply(inputBytes, SerializedTextCopies),
-            SaturatingMultiply(maximumRecords, SortedRunFormat.SerializedRecordOverheadBytes));
-        return SaturatingMultiply(serializedRunBytes, TemporaryRunCopies);
+            SaturatingMultiply(maximumRecords, SortedFileFormat.SerializedRecordOverheadBytes));
+        return SaturatingMultiply(serializedSortedFileBytes, TemporarySortedFileCopies);
     }
 
     private static DriveInfo GetDrive(string path)

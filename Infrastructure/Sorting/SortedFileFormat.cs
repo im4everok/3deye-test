@@ -3,7 +3,7 @@ using LargeFileSorting.Application.Records;
 
 namespace LargeFileSorting.Infrastructure.Sorting;
 
-internal static class SortedRunFormat
+internal static class SortedFileFormat
 {
     private const byte RecordMarker = 1;
     private const long MaximumLengthPrefixBytes = 5;
@@ -33,7 +33,7 @@ internal static class SortedRunFormat
 
         if (marker != RecordMarker)
         {
-            throw new InvalidDataException("A temporary Sorted Run has an invalid Record marker.");
+            throw new InvalidDataException("A temporary sorted file has an invalid Record marker.");
         }
 
         try
@@ -45,7 +45,7 @@ internal static class SortedRunFormat
         }
         catch (Exception exception) when (exception is EndOfStreamException or DecoderFallbackException)
         {
-            throw new InvalidDataException("A temporary Sorted Run contains an incomplete Record.", exception);
+            throw new InvalidDataException("A temporary sorted file contains an incomplete Record.", exception);
         }
     }
 }

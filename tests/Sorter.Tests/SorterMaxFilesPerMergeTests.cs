@@ -2,9 +2,9 @@ using System.Text;
 
 namespace Sorter.Tests;
 
-public sealed class SorterMergeFanInTests
+public sealed class SorterMaxFilesPerMergeTests
 {
-    public static TheoryData<string> InvalidFanInValues => new()
+    public static TheoryData<string> InvalidMaxFilesPerMergeValues => new()
     {
         { string.Empty },
         { "0" },
@@ -16,7 +16,7 @@ public sealed class SorterMergeFanInTests
     };
 
     [Fact]
-    public async Task Small_fan_in_merges_multiple_levels_and_preserves_every_record()
+    public async Task Small_max_files_per_merge_merges_multiple_passes_and_preserves_every_record()
     {
         using var directory = new TemporaryDirectory();
         string inputPath = Path.Combine(directory.Path, "input.txt");
@@ -48,7 +48,7 @@ public sealed class SorterMergeFanInTests
             "--memory", "139264",
             "--workers", "1",
             "--temp-directory", temporaryParent,
-            "--merge-fan-in", "2");
+            "--max-files-per-merge", "2");
 
         Assert.True(result.ExitCode == 0, result.StandardError);
         Assert.Equal(string.Empty, result.StandardError);
@@ -62,8 +62,8 @@ public sealed class SorterMergeFanInTests
     }
 
     [Theory]
-    [MemberData(nameof(InvalidFanInValues))]
-    public async Task Invalid_fan_in_is_rejected_before_processing(string fanIn)
+    [MemberData(nameof(InvalidMaxFilesPerMergeValues))]
+    public async Task Invalid_max_files_per_merge_is_rejected_before_processing(string maxFilesPerMerge)
     {
         using var directory = new TemporaryDirectory();
         string inputPath = Path.Combine(directory.Path, "input.txt");
@@ -74,10 +74,10 @@ public sealed class SorterMergeFanInTests
         ConsoleResult result = await SorterConsole.RunAsync(
             "--input", inputPath,
             "--output", outputPath,
-            "--merge-fan-in", fanIn);
+            "--max-files-per-merge", maxFilesPerMerge);
 
         Assert.NotEqual(0, result.ExitCode);
-        Assert.Contains("fan-in", result.StandardError, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("maximum files per merge", result.StandardError, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(inputBytes, File.ReadAllBytes(inputPath));
         Assert.False(File.Exists(outputPath));
     }
@@ -98,7 +98,7 @@ public sealed class SorterMergeFanInTests
             "--output", outputPath,
             "--memory", "1",
             "--temp-directory", temporaryParent,
-            "--merge-fan-in", "2");
+            "--max-files-per-merge", "2");
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains("memory", result.StandardError, StringComparison.OrdinalIgnoreCase);

@@ -50,7 +50,7 @@ internal sealed class RecordReader(Stream stream, long maximumRecordBytes) : IRe
             if (buffer.Length >= maximumRecordBytes)
             {
                 throw new InvalidDataException(
-                    $"Line {_lineNumber}: Record exceeds the configured Chunk memory allowance.");
+                    $"Line {_lineNumber}: Record exceeds the configured record batch memory allowance.");
             }
 
             buffer.WriteByte((byte)next);

@@ -4,70 +4,70 @@ public static class ExternalSorter
 {
     public static void Sort(SorterOptions options, string workingDirectory, ISortingFiles files)
     {
-        ChunkSortingResult sortingResult = ChunkPipeline.CreateSortedRuns(
+        BatchSortingResult sortingResult = BatchPipeline.CreateSortedFiles(
             options.InputPath,
             options.MemoryBytes,
             options.WorkerCount,
             workingDirectory,
             files);
-        MergeMemoryPlan mergePlan = MergeMemoryPlan.Create(
+        MergeResourcePlan resourcePlan = MergeResourcePlan.Create(
             options.MemoryBytes,
-            options.MergeFanIn,
-            sortingResult.RunPaths.Count,
+            options.MaxFilesPerMerge,
+            sortingResult.SortedFilePaths.Count,
             sortingResult.MaximumRecordBytes);
-        List<string> runPaths = MergeIntermediateRuns(
-            sortingResult.RunPaths,
+        List<string> sortedFilePaths = MergeIntermediateSortedFiles(
+            sortingResult.SortedFilePaths,
             workingDirectory,
-            mergePlan.FanIn,
-            mergePlan.BufferSize,
+            resourcePlan.MaxFilesPerMerge,
+            resourcePlan.BufferSize,
             files);
-        WriteMergedOutput(runPaths, options.OutputPath, mergePlan.BufferSize, files);
+        WriteMergedOutput(sortedFilePaths, options.OutputPath, resourcePlan.BufferSize, files);
     }
 
-    private static List<string> MergeIntermediateRuns(
-        List<string> runPaths,
+    private static List<string> MergeIntermediateSortedFiles(
+        List<string> sortedFilePaths,
         string workingDirectory,
-        int mergeFanIn,
+        int maxFilesPerMerge,
         int mergeBufferSize,
         ISortingFiles files)
     {
-        int level = 0;
-        while (runPaths.Count > mergeFanIn)
+        int pass = 0;
+        while (sortedFilePaths.Count > maxFilesPerMerge)
         {
-            List<string> mergedRuns = [];
-            for (int start = 0; start < runPaths.Count; start += mergeFanIn)
+            List<string> mergedSortedFiles = [];
+            for (int start = 0; start < sortedFilePaths.Count; start += maxFilesPerMerge)
             {
-                int count = Math.Min(mergeFanIn, runPaths.Count - start);
+                int count = Math.Min(maxFilesPerMerge, sortedFilePaths.Count - start);
                 if (count == 1)
                 {
-                    mergedRuns.Add(runPaths[start]);
+                    mergedSortedFiles.Add(sortedFilePaths[start]);
                     continue;
                 }
 
-                string path = Path.Combine(workingDirectory, $"merge-{level:D6}-{mergedRuns.Count:D12}.bin");
-                using (ISortedRunWriter writer = files.CreateSortedRunWriter(path, mergeBufferSize))
+                string path = Path.Combine(workingDirectory, $"merge-pass-{pass:D6}-{mergedSortedFiles.Count:D12}.bin");
+                using (ISortedFileWriter writer = files.CreateSortedFileWriter(path, mergeBufferSize))
                 {
-                    SortedRunMerger.Merge(runPaths.GetRange(start, count), writer.Write, mergeBufferSize, files);
+                    SortedFileMerger.Merge(sortedFilePaths.GetRange(start, count), writer.Write, mergeBufferSize, files);
                 }
 
-                mergedRuns.Add(path);
+                mergedSortedFiles.Add(path);
             }
 
-            runPaths = mergedRuns;
-            level++;
+            sortedFilePaths = mergedSortedFiles;
+            pass++;
         }
 
-        return runPaths;
+        return sortedFilePaths;
     }
 
     private static void WriteMergedOutput(
-        IReadOnlyList<string> runPaths,
+        IReadOnlyList<string> sortedFilePaths,
         string outputPath,
         int mergeBufferSize,
         ISortingFiles files)
     {
         using ISortingOutput output = files.CreateOutput(outputPath);
-        SortedRunMerger.Merge(runPaths, output.Write, mergeBufferSize, files);
+        SortedFileMerger.Merge(sortedFilePaths, output.Write, mergeBufferSize, files);
         output.Publish();
     }
 }
