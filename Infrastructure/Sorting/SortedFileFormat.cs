@@ -21,12 +21,8 @@ internal static class SortedFileFormat
 
     public static Record? Read(BinaryReader reader)
     {
-        byte marker;
-        try
-        {
-            marker = reader.ReadByte();
-        }
-        catch (EndOfStreamException)
+        int marker = reader.Read();
+        if (marker < 0)
         {
             return null;
         }
