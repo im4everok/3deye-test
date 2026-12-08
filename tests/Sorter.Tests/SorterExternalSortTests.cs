@@ -5,7 +5,7 @@ namespace Sorter.Tests;
 public sealed class SorterExternalSortTests
 {
     [Fact]
-    public async Task Multiple_chunks_merge_in_order_and_preserve_every_record()
+    public async Task Multiple_record_batches_merge_in_order_and_preserve_every_record()
     {
         using var directory = new TemporaryDirectory();
         string inputPath = Path.Combine(directory.Path, "input.txt");
@@ -63,7 +63,7 @@ public sealed class SorterExternalSortTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Already_sorted_and_reverse_sorted_inputs_merge_across_run_boundaries(bool reverse)
+    public async Task Already_sorted_and_reverse_sorted_inputs_merge_across_sorted_file_boundaries(bool reverse)
     {
         using var directory = new TemporaryDirectory();
         string inputPath = Path.Combine(directory.Path, "input.txt");
@@ -124,7 +124,7 @@ public sealed class SorterExternalSortTests
     }
 
     [Fact]
-    public async Task Record_larger_than_the_chunk_allowance_fails_clearly_without_partial_output()
+    public async Task Record_larger_than_the_record_batch_allowance_fails_clearly_without_partial_output()
     {
         using var directory = new TemporaryDirectory();
         string inputPath = Path.Combine(directory.Path, "input.txt");
@@ -151,7 +151,7 @@ public sealed class SorterExternalSortTests
     }
 
     [Fact]
-    public async Task Malformed_record_after_sorted_runs_preserves_input_and_cleans_all_partial_work()
+    public async Task Malformed_record_after_sorted_files_preserves_input_and_cleans_all_partial_work()
     {
         using var directory = new TemporaryDirectory();
         string inputPath = Path.Combine(directory.Path, "input.txt");

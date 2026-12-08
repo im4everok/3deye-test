@@ -1,6 +1,6 @@
 # External sorting implementation guide
 
-This guide explains how the current Generator and Sorter implementations work, where batching and parallelism happen, and how the resource options trade CPU, RAM, temporary disk space, and disk I/O. Start with the [terminology and walkthrough](external-sorting-terminology.md) if Chunks, Sorted Runs, Record heads, buffers, or merge levels are unfamiliar.
+This guide explains how the current Generator and Sorter implementations work, where batching and parallelism happen, and how the resource options trade CPU, RAM, temporary disk space, and disk I/O. Start with the [terminology and walkthrough](external-sorting-terminology.md) if RecordBatches, SortedFiles, current Records, buffers, or merge passes are unfamiliar.
 
 ## 1. Architecture: feature folders in Application and Infrastructure
 
@@ -8,18 +8,18 @@ The solution contains two thin console executables and two class libraries:
 
 | Project | Feature folders and responsibilities |
 | --- | --- |
-| `LargeFileSorting.Application` | `Records`: Record rules and memory estimates; `Generation`: seeded generation and options; `Sorting`: Chunks, the worker pipeline, merge planning, merging, and sort options |
-| `LargeFileSorting.Infrastructure` | `Records`: UTF-8 input; `Generation`: staged text output; `Sorting`: binary run serialization and I/O, staged final output, working directories, and storage checks; `Files`: new-output validation |
+| `LargeFileSorting.Application` | `Records`: Record rules and memory estimates; `Generation`: seeded generation and options; `Sorting`: RecordBatches, the worker pipeline, merge planning, merging, and sort options |
+| `LargeFileSorting.Infrastructure` | `Records`: UTF-8 input; `Generation`: staged text output; `Sorting`: binary sorted file serialization and I/O, staged final output, working directories, and storage checks; `Files`: new-output validation |
 | `Generator` | Generator argument parsing, diagnostics, and composition |
 | `Sorter` | Sorter argument parsing, diagnostics, storage preflight, and composition |
 
 Both executables reference Application and Infrastructure. Infrastructure references Application, and Application has no project reference to Infrastructure. `PairedOptionParser` remains shared console source linked into both executables.
 
-Application defines `IGenerationOutput` for generated Records and `ISortingFiles` for sorting files. The sorting factory exposes focused input, run-reader, run-writer, and final-output ports. Infrastructure provides the concrete adapters, so algorithms do not open streams, serialize Records, delete files, or publish staged output. There is no general-purpose file-system abstraction.
+Application defines `IGenerationOutput` for generated Records and `ISortingFiles` for sorting files. The sorting factory exposes focused input, sorted-file reader, sorted-file writer, and final-output ports. Infrastructure provides the concrete adapters, so algorithms do not open streams, serialize Records, delete files, or publish staged output. There is no general-purpose file-system abstraction.
 
-`ExternalSorter.Sort(options, workingDirectory, files)` is the Sorter's main module interface. Its caller does not need to know about channels, workers, Chunks, binary runs, priority queues, or intermediate merges. `RecordGenerator.Generate(options, output)` is the corresponding generation interface.
+`ExternalSorter.Sort(options, workingDirectory, files)` is the Sorter's main module interface. Its caller does not need to know about channels, workers, RecordBatches, binary sorted files, priority queues, or intermediate merges. `RecordGenerator.Generate(options, output)` is the corresponding generation interface.
 
-Feature folders keep related behavior together in each project: a change to Record rules, generation, run creation, or merging has a clear home without mixing file adapters into the algorithms.
+Feature folders keep related behavior together in each project: a change to Record rules, generation, sorted file creation, or merging has a clear home without mixing file adapters into the algorithms.
 
 ## 2. The complete pipeline
 
@@ -31,11 +31,11 @@ Generator
 
 Sorter
   one sequential UTF-8 input reader
-  -> bounded in-memory Chunks
+  -> bounded in-memory RecordBatches
   -> bounded channel, capacity = worker count
   -> up to W concurrent workers:
-       sort one Chunk in memory
-       -> write one already-sorted binary run per Chunk
+       sort one RecordBatch in memory
+       -> write one already-sorted binary sorted file per RecordBatch
   -> sequential intermediate k-way merges, if needed
   -> sequential final k-way merge
   -> staged UTF-8 text output
@@ -44,7 +44,7 @@ Sorter
 
 The most important distinction is:
 
-> The Sorter never writes an unsorted temporary run. A Chunk is sorted in memory before its worker opens a `SortedRunWriter`.
+> The Sorter never writes an unsorted temporary sorted file. A RecordBatch is sorted in memory before its worker opens a `SortedFileWriter`.
 
 The Generator writes the generally unsorted source file, but that is the requested test input, not an internal Sorter spill file.
 
@@ -68,7 +68,7 @@ This guarantees duplicate-text pairs and exercises the Sorter's numeric tie-brea
 
 `--size` is a maximum, not an exact target:
 
-- No truncated Record or padding is emitted.
+- No truncated Record or padding is written.
 - The file can be smaller than requested by less than the next pair.
 - If the first pair cannot fit, generation fails.
 - The output is staged and moved to the requested path only after success.
@@ -78,7 +78,7 @@ Generation is deliberately single-threaded. Its memory usage depends on the phra
 
 ## 4. How the Sorter forms batches
 
-A batch is called a **Chunk**. It is a bounded in-memory list of complete Records, not a file and not a fixed input-byte range.
+A batch is called a **RecordBatch**. It is a bounded in-memory list of complete Records, not a file and not a fixed input-byte range.
 
 ### Record representation
 
@@ -88,11 +88,11 @@ Each `Record` contains:
 - `Text`: the parsed string key.
 - `OriginalContent`: the original line without its line ending.
 
-`RecordComparer` compares `Text` with `StringComparer.Ordinal`, then compares `Number` ascending when texts are equal. The same comparer is used for Chunk sorting and every merge.
+`RecordComparer` compares `Text` with `StringComparer.Ordinal`, then compares `Number` ascending when texts are equal. The same comparer is used for RecordBatch sorting and every merge.
 
 `OriginalContent` is retained so sorting never rewrites delimiter spacing, numeric text, later dots, or text whitespace.
 
-### Chunk memory calculation
+### RecordBatch memory calculation
 
 Let:
 
@@ -100,27 +100,27 @@ Let:
 - `W` = `--workers`.
 - `Q` = channel capacity, currently `W`.
 - `B` = `FileBuffer.SizeBytes`, currently 65,536 bytes.
-- `T` = `ReaderAndTransitionChunkSlots`, currently 2.
+- `T` = `ReaderAndTransitionBatchSlots`, currently 2.
 
-`ChunkPipeline.CreateSortedRuns` first reserves one input buffer and one initial run-writer buffer per worker:
+`BatchPipeline.CreateSortedFiles` first reserves one input buffer and one initial sorted-file writer buffer per worker:
 
 ```text
 reserved I/O = (W + 1) * B
 ```
 
-It then divides the remaining budget among queued Chunks, actively sorted Chunks, and conservative reader/transition slots:
+It then divides the remaining budget among queued RecordBatches, actively sorted RecordBatches, and conservative reader/transition slots:
 
 ```text
-Chunk slots = Q + W + T
+RecordBatch slots = Q + W + T
             = W + W + 2
             = 2W + 2
 
-Chunk allowance A = floor((M - reserved I/O) / Chunk slots)
+RecordBatch allowance A = floor((M - reserved I/O) / RecordBatch slots)
 ```
 
-Therefore, `--memory` is not a per-Chunk size. At a fixed memory budget, increasing workers reduces each Chunk's allowance.
+Therefore, `--memory` is not a per-RecordBatch size. At a fixed memory budget, increasing workers reduces each RecordBatch's allowance.
 
-### Per-Record and per-Chunk estimates
+### Per-Record and per-RecordBatch estimates
 
 `RecordMemory.EstimateBytes` calculates:
 
@@ -134,15 +134,15 @@ Currently:
 
 - `RecordOverheadBytes` = 128.
 - `Utf16CodeUnitSizeBytes` = 2.
-- Each new Chunk starts with `CollectionOverheadBytes` = 256.
+- Each new RecordBatch starts with `CollectionOverheadBytes` = 256.
 
 A Record is added only if:
 
 ```text
-256 + sum(E(all Records in the Chunk)) <= A
+256 + sum(E(all Records in the RecordBatch)) <= A
 ```
 
-`RecordReader` also receives a conservative raw UTF-8 limit derived from the Chunk allowance:
+`RecordReader` also receives a conservative raw UTF-8 limit derived from the RecordBatch allowance:
 
 ```text
 maximum raw Record bytes =
@@ -153,21 +153,21 @@ maximum raw Record bytes =
 
 ### Sequential reading and backpressure
 
-`ReadChunksAsync` is the only input producer. For every Record:
+`ReadRecordBatchesAsync` is the only input producer. For every Record:
 
 1. Update the maximum observed Record estimate for later merge planning.
-2. If the Record does not fit and the current Chunk is nonempty, enqueue that Chunk.
-3. Start a new Chunk.
-4. Reject the Record if it cannot fit even an empty Chunk.
+2. If the Record does not fit and the current RecordBatch is nonempty, enqueue that RecordBatch.
+3. Start a new RecordBatch.
+4. Reject the Record if it cannot fit even an empty RecordBatch.
 5. Otherwise, add it.
 
-At EOF, the final nonempty Chunk is enqueued and the channel is completed.
+At EOF, the final nonempty RecordBatch is enqueued and the channel is completed.
 
-The channel is bounded. When it is full, `WriteAsync` waits, so the reader cannot keep allocating Chunks faster than workers process them.
+The channel is bounded. When it is full, `WriteAsync` waits, so the reader cannot keep allocating RecordBatches faster than workers process them.
 
 ## 5. What happens in parallel
 
-`CreateSortedRunsAsync` starts:
+`CreateSortedFilesAsync` starts:
 
 - One sequential input producer.
 - `W` workers.
@@ -175,27 +175,27 @@ The channel is bounded. When it is full, `WriteAsync` waits, so the reader canno
 
 Each worker independently:
 
-1. Reads a `ChunkWorkItem` from the channel.
-2. Calls `Chunk.Sort()`.
-3. Creates `run-<run-number>.bin` in the unique working directory.
+1. Reads a `BatchWorkItem` from the channel.
+2. Calls `RecordBatch.Sort()`.
+3. Creates `sorted-<sorted-file-number>.bin` in the unique working directory.
 4. Writes every sorted Record to that file.
-5. Adds the run path to a `ConcurrentBag<string>`.
+5. Adds the sorted file path to a `ConcurrentBag<string>`.
 
 Consequences:
 
-- Input parsing and Chunk formation are sequential.
-- Reading can overlap sorting and run writing.
-- Different Chunks can be sorted concurrently.
-- Different workers can write different Sorted Runs concurrently.
-- One worker sorts and writes one Chunk before taking another.
-- Workers never share a run writer.
+- Input parsing and RecordBatch formation are sequential.
+- Reading can overlap sorting and sorted file writing.
+- Different RecordBatches can be sorted concurrently.
+- Different workers can write different SortedFiles concurrently.
+- One worker sorts and writes one RecordBatch before taking another.
+- Workers never share a sorted file writer.
 - Intermediate merge groups and final output are not parallelized.
 
-Run numbers come from input Chunk order, not worker identity. The `ConcurrentBag` does not preserve run-path ordering, so intermediate group membership can vary. This does not affect sorted correctness.
+Sorted file numbers come from input RecordBatch order, not worker identity. The `ConcurrentBag` does not preserve sorted-file-path ordering, so intermediate group membership can vary. This does not affect sorted correctness.
 
-## 6. What is stored in a Sorted Run
+## 6. What is stored in a SortedFile
 
-`SortedRunFormat.Write` stores each Record as:
+`SortedFileFormat.Write` stores each Record as:
 
 1. A one-byte Record marker.
 2. An eight-byte number.
@@ -204,73 +204,75 @@ Run numbers come from input Chunk order, not worker identity. The `ConcurrentBag
 
 The format preserves both parsed keys and exact output content without delimiter escaping.
 
-This is a deliberate trade-off: storing both strings simplifies merging and output preservation, but a binary run can be larger than the source text. Reparsing original content during merges could reduce run size at the cost of additional CPU and more coupled code.
+This is a deliberate trade-off: storing both strings simplifies merging and output preservation, but a binary sorted file can be larger than the source text. Reparsing original content during merges could reduce sorted file size at the cost of additional CPU and more coupled code.
 
 ## 7. How the priority queue fetches the smallest Record
 
 Every intermediate and final merge uses:
 
 ```text
-PriorityQueue<ISortedRunReader, Record>
+PriorityQueue<ISortedFileReader, Record>
 ```
 
 The priority is the current Record. The element is the reader that supplied it.
 
 ### Initialization
 
-For every run in the current merge group:
+For every sorted file in the current merge group:
 
-1. Open a `SortedRunReader` with the planned buffer size.
+1. Open a `SortedFileReader` with the planned buffer size.
 2. Read its first binary Record.
 3. Enqueue that reader with its first Record as the priority.
-4. Close and delete an empty run immediately.
+4. Close and delete an empty sorted file immediately.
 
-The queue therefore contains at most one current head per open run.
+The queue therefore contains at most one current Record per open sorted file.
 
 ### Merge loop
 
 While the queue is nonempty:
 
-1. `TryDequeue` returns the reader whose current Record is the global smallest among all current run heads.
-2. Write that Record to the intermediate run or final output.
+1. `TryDequeue` returns the reader whose current Record is the global smallest among the current Records from all sorted files.
+2. Write that Record to the intermediate sorted file or final output.
 3. Advance only that same reader by one binary Record.
-4. If another Record exists, enqueue that reader with its new head.
-5. Otherwise, close and delete the exhausted run.
+4. If another Record exists, enqueue that reader with its new current Record.
+5. Otherwise, close and delete the exhausted sorted file.
 
-No complete run is loaded into memory. `SortedRunReader` uses a buffered stream, while `SortedRunFormat.Read` logically advances one Record at a time.
+No complete sorted file is loaded into memory. `SortedFileReader` uses a buffered stream, while `SortedFileFormat.Read` logically advances one Record at a time.
 
-Other run readers do not move when a Record is emitted. Larger heads remain in the queue, and unread Records remain in their runs on disk.
+Other sorted file readers do not move when a Record is written. Larger current Records remain in the queue, and unread Records remain in their sorted files on disk.
 
-## 8. Initial runs, intermediate merges, and final output
+## 8. Initial sorted files, intermediate merges, and final output
 
 | Phase | Input | Operation | Execution | Output |
 | --- | --- | --- | --- | --- |
-| Initial run creation | Unsorted in-memory Chunks | `List<Record>.Sort` | Up to `W` workers | Binary `run-*.bin` |
-| Intermediate merge | Already-sorted binary runs | Priority-queue k-way merge | Sequential, one group at a time | Binary `merge-*.bin` |
-| Final merge | At most the effective fan-in of sorted runs | Same priority-queue merge | Sequential | UTF-8 `OriginalContent + LF` |
+| Initial sorted file creation | Unsorted in-memory RecordBatches | `List<Record>.Sort` | Up to `W` workers | Binary `sorted-*.bin` |
+| Intermediate merge | Already-sorted binary sorted files | Priority-queue k-way merge | Sequential, one group at a time | Binary `merge-pass-*.bin` |
+| Final merge | At most the effective maximum number of sorted files | Same priority-queue merge | Sequential | UTF-8 `OriginalContent + LF` |
 
-`MergeIntermediateRuns` repeats while the current run count exceeds the effective fan-in:
+`MergeIntermediateSortedFiles` repeats while the current sorted file count exceeds the effective maximum files per merge:
 
-- Merge consecutive groups of at most the fan-in.
+- Merge consecutive groups of at most the maximum files per merge.
 - Carry a singleton group forward without rewriting it.
-- Delete consumed input runs as they are exhausted.
-- Replace the current list with the larger merged runs.
+- Delete consumed input sorted files as they are exhausted.
+- Replace the current list with the larger merged sorted files.
 
-If a level starts with `R` runs and fan-in is `F`, the next level has:
+If a merge pass starts with `R` sorted files and maximum files per merge is `F`, the next merge pass has:
 
 ```text
-ceil(R / F) runs
+ceil(R / F) sorted files
 ```
 
 The final merge writes through `ISortingOutput`. Infrastructure's `StagedSortingOutput` writes to a staging file in the output directory and publishes it only after complete success.
 
 ## 9. Merge memory planning
 
-Merge planning happens after initial run creation, when the Sorter knows:
+`MaxFilesPerMerge` is called `fan-in` in external-sorting literature.
 
-- `R`: initial run count.
+Merge planning happens after initial sorted file creation, when the Sorter knows:
+
+- `R`: initial sorted file count.
 - `H`: maximum observed estimated Record cost.
-- `P`: requested `--merge-fan-in`.
+- `P`: requested `--max-files-per-merge`.
 - `M`: configured memory budget.
 
 There is no discarded preliminary planning call.
@@ -281,12 +283,12 @@ First, reserve one potentially live in-flight Record:
 V = M - H, when H < M; otherwise 0
 ```
 
-The minimum fan-in is `MergeMemoryPlan.MinimumFanIn`, currently 2. `MinimumBufferSizeBytes` is 1.
+The minimum files per merge is `MergeResourcePlan.MinimumFilesPerMerge`, currently 2. `MinimumBufferSizeBytes` is 1.
 
-The useful and affordable fan-in values are:
+The useful and affordable maximum files per merge values are:
 
 ```text
-U = min(P, max(MinimumFanIn, R))
+U = min(P, max(MinimumFilesPerMerge, R))
 K = floor((V - MinimumBufferSizeBytes) / (H + MinimumBufferSizeBytes))
 F = min(U, K)
 ```
@@ -297,12 +299,12 @@ The shared input/intermediate-output buffer size is:
 S = min(FileBuffer.SizeBytes, floor((V - F * H) / (F + 1)))
 ```
 
-The plan fails clearly if fewer than two runs can be merged or no positive buffer fits.
+The plan fails clearly if fewer than two sorted files can be merged or no positive buffer fits.
 
 The conservative planned merge relationship is:
 
 ```text
-F input Record heads
+F input current Records
 + 1 in-flight Record
 + F input buffers
 + 1 intermediate output writer buffer
@@ -312,7 +314,7 @@ F input Record heads
 <= M
 ```
 
-Requested fan-in is a maximum; memory planning can reduce the effective fan-in. The calculated `F` and `S` are reused for intermediate and final merges.
+The requested MaxFilesPerMerge is an upper bound; memory planning can reduce the effective limit. The calculated `F` and `S` are reused for intermediate and final merges.
 
 `--memory` remains an approximate sorting budget, not a hard process RSS limit. Final output buffers, runtime allocations, and garbage-collector behavior are outside this formula.
 
@@ -324,11 +326,11 @@ There is no single CPU-versus-disk toggle. Three options work together.
 
 Increasing memory:
 
-- Increases each Chunk's allowance.
-- Usually produces fewer, larger initial runs.
+- Increases each RecordBatch's allowance.
+- Usually produces fewer, larger initial sorted files.
 - Allows larger individual in-memory sorts.
-- Can reduce intermediate merge levels and intermediate disk I/O.
-- Can allow a higher effective fan-in or larger merge buffers.
+- Can reduce intermediate merge passes and intermediate disk I/O.
+- Can allow a higher effective maximum files per merge or larger merge buffers.
 
 It does not create more workers, and it does not substantially change the serialized bytes written by the initial spill: every Record still has to be written once.
 
@@ -336,37 +338,37 @@ It does not create more workers, and it does not substantially change the serial
 
 Increasing workers:
 
-- Allows more independent in-memory sorts and run writes to overlap.
+- Allows more independent in-memory sorts and sorted file writes to overlap.
 - Increases channel capacity because `Q = W`.
 - Reserves more writer buffers.
-- Increases the Chunk-slot divisor.
-- Therefore reduces Chunk allowance at a fixed memory budget and can create more initial runs.
+- Increases the RecordBatch-slot divisor.
+- Therefore reduces RecordBatch allowance at a fixed memory budget and can create more initial sorted files.
 
 More workers can improve CPU throughput, but they can also increase merge work and compete for disk bandwidth. They do not parallelize input parsing, an individual `List.Sort`, intermediate merges, priority-queue operations, or final output.
 
-### `--merge-fan-in`
+### `--max-files-per-merge`
 
-Increasing effective fan-in:
+Increasing the effective MaxFilesPerMerge:
 
-- Opens more run readers and file handles.
-- Holds more Record heads.
+- Opens more sorted file readers and file handles.
+- Holds more current Records.
 - Increases aggregate merge-buffer requirements.
-- Increases priority-queue comparison cost to approximately `O(log F)` per emitted Record.
-- Usually reduces merge levels and intermediate read/write volume.
+- Increases priority-queue comparison cost to approximately `O(log F)` per written Record.
+- Usually reduces merge passes and intermediate read/write volume.
 
-Decreasing fan-in reduces simultaneous readers but usually increases merge depth and disk I/O. For fixed memory, fewer readers can each receive a larger buffer, up to `FileBuffer.SizeBytes`.
+Decreasing MaxFilesPerMerge reduces simultaneous readers but usually increases merge depth and disk I/O. For fixed memory, fewer readers can each receive a larger buffer, up to `FileBuffer.SizeBytes`.
 
-Merging remains sequential at every fan-in.
+Merging remains sequential for every MaxFilesPerMerge value.
 
 ### Temporary and output paths
 
-`--temp-directory` controls where initial and intermediate binary runs are written, read, and deleted. The output path controls final staging and publication.
+`--temp-directory` controls where initial and intermediate binary sorted files are written, read, and deleted. The output path controls final staging and publication.
 
-These options do not change run count or merge depth directly, but device bandwidth and whether input, temporary files, and output share a drive can substantially affect elapsed time.
+These options do not change sorted file count or merge depth directly, but device bandwidth and whether input, temporary files, and output share a drive can substantially affect elapsed time.
 
-A sensible starting point is the default 256 MiB memory budget, at most four workers, and fan-in 128. Change one setting at a time and benchmark representative input rather than assuming that more workers or fan-in always improves throughput.
+A sensible starting point is the default 256 MiB memory budget, at most four workers, and MaxFilesPerMerge set to 128. Change one setting at a time and benchmark representative input rather than assuming that more workers or a higher limit always improves throughput.
 
-## 11. Concrete example: five initial runs and two intermediate levels
+## 11. Concrete example: five initial sorted files and two intermediate merge passes
 
 Input:
 
@@ -383,11 +385,11 @@ Input:
 2. apple
 ```
 
-Run with:
+Execute:
 
 ```powershell
 Sorter --input .\input.txt --output .\sorted.txt `
-  --memory 200208 --workers 2 --temp-directory . --merge-fan-in 2
+  --memory 200208 --workers 2 --temp-directory . --max-files-per-merge 2
 ```
 
 Every Record has eight UTF-16 code units in `OriginalContent` and five in `Text`:
@@ -400,7 +402,7 @@ For `M = 200,208` and `W = 2`:
 
 ```text
 reserved I/O = (2 + 1) * 65,536 = 196,608
-Chunk slots  = 2 + 2 + 2 = 6
+RecordBatch slots  = 2 + 2 + 2 = 6
 A            = (200,208 - 196,608) / 6 = 600
 ```
 
@@ -411,9 +413,9 @@ Two Records fit, but three do not:
 256 + 3 * 154 = 718 > 600
 ```
 
-The five initial runs are therefore:
+The five initial sorted files are therefore:
 
-| Run | Input Records | Sorted run |
+| SortedFile | Input Records | SortedFile contents |
 | --- | --- | --- |
 | 0 | `9. mango`, `5. apple` | `5. apple`, `9. mango` |
 | 1 | `8. delta`, `3. apple` | `3. apple`, `8. delta` |
@@ -423,37 +425,37 @@ The five initial runs are therefore:
 
 The two workers can process these in any order.
 
-With fan-in 2, the merge shape is:
+With maximum files per merge 2, the merge shape is:
 
 ```text
-5 initial runs
-  -> level 0: merge two pairs; carry one singleton
-3 runs
-  -> level 1: merge one pair; carry one singleton
-2 runs
+5 initial sorted files
+  -> pass 0: merge two pairs; carry one singleton
+3 sorted files
+  -> pass 1: merge one pair; carry one singleton
+2 sorted files
   -> final merge
 1 sorted text output
 ```
 
-The exact run pairing can vary because run paths are collected concurrently, but the shape and final ordering are fixed.
+The exact sorted file pairing can vary because sorted file paths are collected concurrently, but the shape and final ordering are fixed.
 
 ### Priority-queue microtrace
 
-Suppose one merge receives run 0 and run 1. Their initial heads are:
+Suppose one merge receives sorted file 0 and sorted file 1. Their initial current Records are:
 
 ```text
-5. apple <- run 0
-3. apple <- run 1
+5. apple <- sorted file 0
+3. apple <- sorted file 1
 ```
 
 The merge proceeds as follows:
 
-1. Emit `3. apple`; advance run 1 and enqueue `8. delta`.
-2. Emit `5. apple`; advance run 0 and enqueue `9. mango`.
-3. Emit `8. delta`; run 1 reaches EOF and is closed and deleted.
-4. Emit `9. mango`; run 0 reaches EOF and is closed and deleted.
+1. Write `3. apple`; advance sorted file 1 and enqueue `8. delta`.
+2. Write `5. apple`; advance sorted file 0 and enqueue `9. mango`.
+3. Write `8. delta`; sorted file 1 reaches EOF and is closed and deleted.
+4. Write `9. mango`; sorted file 0 reaches EOF and is closed and deleted.
 
-That merged run contains:
+That merged sorted file contains:
 
 ```text
 3. apple
@@ -484,33 +486,33 @@ For input size `I`, `StorageSpace` uses named estimation constants:
 ```text
 maximum Records = floor(I / MinimumEncodedRecordBytes) + 1
 
-serialized run estimate =
+serialized sorted file estimate =
     SerializedTextCopies * I
-    + maximum Records * SortedRunFormat.SerializedRecordOverheadBytes
+    + maximum Records * SortedFileFormat.SerializedRecordOverheadBytes
 
 temporary estimate =
-    TemporaryRunCopies * serialized run estimate
+    TemporarySortedFileCopies * serialized sorted file estimate
 ```
 
 Current values include:
 
 - `MinimumEncodedRecordBytes` = 4.
 - `SerializedTextCopies` = 2.
-- `TemporaryRunCopies` = 2.
+- `TemporarySortedFileCopies` = 2.
 - Serialized per-Record overhead = one marker byte + eight number bytes + two maximum five-byte length prefixes = 19 bytes.
 
 The output estimate includes one final terminator byte. Requirements are combined when temporary and output paths share a drive and checked separately otherwise.
 
-This is a conservative free-space preflight, not a total disk-I/O calculation and not a guarantee against later disk-full errors. Multi-pass merging can read and write more cumulative bytes, while deleting exhausted runs reduces concurrent storage over time.
+This is a conservative free-space preflight, not a total disk-I/O calculation and not a guarantee against later disk-full errors. Multi-pass merging can read and write more cumulative bytes, while deleting exhausted sorted files reduces concurrent storage over time.
 
 ## 13. Current implementation trade-offs
 
 The implementation deliberately favors clarity and correctness:
 
 - Text input is read byte-by-byte through a buffered stream with a per-Record `MemoryStream`. Block-based newline scanning could reduce CPU overhead but would add buffer-boundary complexity.
-- Binary runs retain both `Text` and `OriginalContent`. This simplifies merging but increases memory estimates and disk I/O.
+- Binary sorted files retain both `Text` and `OriginalContent`. This simplifies merging but increases memory estimates and disk I/O.
 - Workers use asynchronous channel coordination around synchronous CPU and file operations. This is straightforward bounded parallelism, not a fully asynchronous I/O pipeline.
 - Singleton merge groups are carried forward instead of rewritten, avoiding unnecessary I/O.
-- Initial run-path order is not deterministic. Tests verify ordering and the exact Record multiset rather than relying on run grouping or stable equal-key order.
+- Initial sorted-file-path order is not deterministic. Tests verify ordering and the exact Record multiset rather than relying on sorted file grouping or stable equal-key order.
 
 These are candidates for measurement-driven optimization, not prerequisites for understanding or using the algorithm.

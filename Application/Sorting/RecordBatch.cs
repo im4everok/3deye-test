@@ -2,14 +2,14 @@ using LargeFileSorting.Application.Records;
 
 namespace LargeFileSorting.Application.Sorting;
 
-internal sealed class Chunk
+internal sealed class RecordBatch
 {
     private const long CollectionOverheadBytes = 256;
     private readonly long _maximumEstimatedBytes;
     private readonly List<Record> _records = [];
     private long _estimatedBytes = CollectionOverheadBytes;
 
-    public Chunk(long maximumEstimatedBytes)
+    public RecordBatch(long maximumEstimatedBytes)
     {
         if (maximumEstimatedBytes <= 0)
         {
@@ -32,7 +32,7 @@ internal sealed class Chunk
     {
         if (!CanAdd(record))
         {
-            throw new InvalidDataException("Record exceeds the configured Chunk memory allowance.");
+            throw new InvalidDataException("Record exceeds the configured record batch memory allowance.");
         }
 
         _records.Add(record);

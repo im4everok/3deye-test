@@ -25,14 +25,14 @@ public sealed class SortingFiles : ISortingFiles
         }
     }
 
-    public ISortedRunReader OpenSortedRun(string path, int bufferSize)
+    public ISortedFileReader OpenSortedFile(string path, int bufferSize)
     {
-        return new SortedRunReader(path, bufferSize);
+        return new SortedFileReader(path, bufferSize);
     }
 
-    public ISortedRunWriter CreateSortedRunWriter(string path, int bufferSize)
+    public ISortedFileWriter CreateSortedFileWriter(string path, int bufferSize)
     {
-        return new SortedRunWriter(path, bufferSize);
+        return new SortedFileWriter(path, bufferSize);
     }
 
     public ISortingOutput CreateOutput(string path)
@@ -40,7 +40,7 @@ public sealed class SortingFiles : ISortingFiles
         return new StagedSortingOutput(path);
     }
 
-    public void DeleteSortedRun(string path)
+    public void DeleteSortedFile(string path)
     {
         File.Delete(path);
     }

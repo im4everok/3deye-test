@@ -11,7 +11,7 @@
 - [x] Size is interpreted as a maximum integer byte count, including UTF-8 Record bytes and LF bytes; the completed file never exceeds it.
 - [x] Output is UTF-8 without a byte-order mark and uses the canonical form number, dot, one space, nonempty text, and LF for every Record.
 - [x] Records are generated in pairs with identical text and independently generated non-negative `long` numbers; different pairs draw from a bounded phrase pool based on a built-in word dictionary.
-- [x] A pair is written only when both complete Records fit in the remaining budget, so generation never emits a truncated Record, padding, or a final unpaired Record.
+- [x] A pair is written only when both complete Records fit in the remaining budget, so generation never writes a truncated Record, padding, or a final unpaired Record.
 - [x] A target too small for the initial valid pair fails clearly, returns a nonzero exit code, and leaves no published output.
 - [x] A supplied seed reproduces the same file under the same application and runtime behavior, while an omitted seed is chosen randomly and printed so the run can be reproduced.
 - [x] Generation uses a local seeded pseudo-random generator where reproducibility is required and does not depend on an external dictionary file or service.

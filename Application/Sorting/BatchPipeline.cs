@@ -5,11 +5,11 @@ using LargeFileSorting.Application.Records;
 
 namespace LargeFileSorting.Application.Sorting;
 
-internal static class ChunkPipeline
+internal static class BatchPipeline
 {
-    private const long ReaderAndTransitionChunkSlots = 2;
+    private const long ReaderAndTransitionBatchSlots = 2;
 
-    public static ChunkSortingResult CreateSortedRuns(
+    public static BatchSortingResult CreateSortedFiles(
         string inputPath,
         long memoryBytes,
         int workerCount,
@@ -18,45 +18,45 @@ internal static class ChunkPipeline
     {
         int queueCapacity = workerCount;
         long reservedBufferBytes = ((long)workerCount + 1) * FileBuffer.SizeBytes;
-        long chunkMemoryBytes = memoryBytes - reservedBufferBytes;
-        if (chunkMemoryBytes <= 0)
+        long recordBatchMemoryBytes = memoryBytes - reservedBufferBytes;
+        if (recordBatchMemoryBytes <= 0)
         {
             throw new InvalidDataException(
-                "Memory is too small for the input buffer and one Sorted Run writer buffer per worker.");
+                "Memory is too small for the input buffer and one sorted file writer buffer per worker.");
         }
 
-        long chunkSlotCount = checked((long)queueCapacity + workerCount + ReaderAndTransitionChunkSlots);
-        long chunkAllowance = chunkMemoryBytes / chunkSlotCount;
-        if (chunkAllowance <= 0)
+        long recordBatchSlotCount = checked((long)queueCapacity + workerCount + ReaderAndTransitionBatchSlots);
+        long recordBatchAllowance = recordBatchMemoryBytes / recordBatchSlotCount;
+        if (recordBatchAllowance <= 0)
         {
             throw new InvalidDataException(
-                "Memory is too small for the configured worker count and bounded Chunk queue after reserving I/O buffers.");
+                "Memory is too small for the configured worker count and bounded record batch queue after reserving I/O buffers.");
         }
 
-        return CreateSortedRunsAsync(
+        return CreateSortedFilesAsync(
             inputPath,
-            chunkAllowance,
+            recordBatchAllowance,
             workerCount,
             queueCapacity,
             workingDirectory,
             files).GetAwaiter().GetResult();
     }
 
-    private static async Task<ChunkSortingResult> CreateSortedRunsAsync(
+    private static async Task<BatchSortingResult> CreateSortedFilesAsync(
         string inputPath,
-        long chunkAllowance,
+        long recordBatchAllowance,
         int workerCount,
         int queueCapacity,
         string workingDirectory,
         ISortingFiles files)
     {
-        Channel<ChunkWorkItem> channel = Channel.CreateBounded<ChunkWorkItem>(new BoundedChannelOptions(queueCapacity)
+        Channel<BatchWorkItem> channel = Channel.CreateBounded<BatchWorkItem>(new BoundedChannelOptions(queueCapacity)
         {
             SingleWriter = true,
             SingleReader = false,
             FullMode = BoundedChannelFullMode.Wait
         });
-        ConcurrentBag<string> runPaths = [];
+        ConcurrentBag<string> sortedFilePaths = [];
         long observedMaximumRecordBytes = 0;
         using CancellationTokenSource cancellation = new();
         Exception? failure = null;
@@ -84,19 +84,19 @@ internal static class ChunkPipeline
         Task[] tasks = new Task[workerCount + 1];
         for (int index = 0; index < workerCount; index++)
         {
-            tasks[index] = ObserveFailures(() => Task.Run(() => SortChunksAsync(
+            tasks[index] = ObserveFailures(() => Task.Run(() => SortRecordBatchesAsync(
                 channel.Reader,
                 workingDirectory,
-                runPaths,
+                sortedFilePaths,
                 files,
                 cancellation.Token)));
         }
 
         tasks[^1] = ObserveFailures(async () =>
         {
-            observedMaximumRecordBytes = await ReadChunksAsync(
+            observedMaximumRecordBytes = await ReadRecordBatchesAsync(
                 inputPath,
-                chunkAllowance,
+                recordBatchAllowance,
                 channel.Writer,
                 files,
                 cancellation.Token);
@@ -108,43 +108,43 @@ internal static class ChunkPipeline
             ExceptionDispatchInfo.Capture(failure).Throw();
         }
 
-        return new ChunkSortingResult(runPaths.ToList(), observedMaximumRecordBytes);
+        return new BatchSortingResult(sortedFilePaths.ToList(), observedMaximumRecordBytes);
     }
 
-    private static async Task<long> ReadChunksAsync(
+    private static async Task<long> ReadRecordBatchesAsync(
         string inputPath,
-        long chunkAllowance,
-        ChannelWriter<ChunkWorkItem> writer,
+        long recordBatchAllowance,
+        ChannelWriter<BatchWorkItem> writer,
         ISortingFiles files,
         CancellationToken cancellationToken)
     {
         try
         {
-            Chunk chunk = new(chunkAllowance);
+            RecordBatch recordBatch = new(recordBatchAllowance);
             long maximumRecordBytes = 0;
-            long runNumber = 0;
-            using IRecordReader reader = files.OpenInput(inputPath, RecordMemory.GetMaximumUtf8Bytes(chunkAllowance));
+            long sortedFileNumber = 0;
+            using IRecordReader reader = files.OpenInput(inputPath, RecordMemory.GetMaximumUtf8Bytes(recordBatchAllowance));
             while (reader.Read() is Record record)
             {
                 maximumRecordBytes = Math.Max(maximumRecordBytes, RecordMemory.EstimateBytes(record));
-                if (!chunk.CanAdd(record) && chunk.Count > 0)
+                if (!recordBatch.CanAdd(record) && recordBatch.Count > 0)
                 {
-                    await writer.WriteAsync(new ChunkWorkItem(chunk, runNumber++), cancellationToken);
-                    chunk = new Chunk(chunkAllowance);
+                    await writer.WriteAsync(new BatchWorkItem(recordBatch, sortedFileNumber++), cancellationToken);
+                    recordBatch = new RecordBatch(recordBatchAllowance);
                 }
 
-                if (!chunk.CanAdd(record))
+                if (!recordBatch.CanAdd(record))
                 {
                     throw new InvalidDataException(
-                        $"Line {reader.LineNumber}: Record exceeds the configured Chunk memory allowance.");
+                        $"Line {reader.LineNumber}: Record exceeds the configured record batch memory allowance.");
                 }
 
-                chunk.Add(record);
+                recordBatch.Add(record);
             }
 
-            if (chunk.Count > 0)
+            if (recordBatch.Count > 0)
             {
-                await writer.WriteAsync(new ChunkWorkItem(chunk, runNumber), cancellationToken);
+                await writer.WriteAsync(new BatchWorkItem(recordBatch, sortedFileNumber), cancellationToken);
             }
 
             return maximumRecordBytes;
@@ -155,29 +155,29 @@ internal static class ChunkPipeline
         }
     }
 
-    private static async Task SortChunksAsync(
-        ChannelReader<ChunkWorkItem> reader,
+    private static async Task SortRecordBatchesAsync(
+        ChannelReader<BatchWorkItem> reader,
         string workingDirectory,
-        ConcurrentBag<string> runPaths,
+        ConcurrentBag<string> sortedFilePaths,
         ISortingFiles files,
         CancellationToken cancellationToken)
     {
-        await foreach (ChunkWorkItem workItem in reader.ReadAllAsync(cancellationToken))
+        await foreach (BatchWorkItem workItem in reader.ReadAllAsync(cancellationToken))
         {
-            workItem.Chunk.Sort();
-            string path = Path.Combine(workingDirectory, $"run-{workItem.RunNumber:D12}.bin");
-            using (ISortedRunWriter writer = files.CreateSortedRunWriter(path, FileBuffer.SizeBytes))
+            workItem.RecordBatch.Sort();
+            string path = Path.Combine(workingDirectory, $"sorted-{workItem.SortedFileNumber:D12}.bin");
+            using (ISortedFileWriter writer = files.CreateSortedFileWriter(path, FileBuffer.SizeBytes))
             {
-                foreach (Record record in workItem.Chunk.Records)
+                foreach (Record record in workItem.RecordBatch.Records)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     writer.Write(record);
                 }
             }
 
-            runPaths.Add(path);
+            sortedFilePaths.Add(path);
         }
     }
 
-    private sealed record ChunkWorkItem(Chunk Chunk, long RunNumber);
+    private sealed record BatchWorkItem(RecordBatch RecordBatch, long SortedFileNumber);
 }

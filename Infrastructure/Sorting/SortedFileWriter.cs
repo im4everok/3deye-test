@@ -3,11 +3,11 @@ using LargeFileSorting.Application.Sorting;
 
 namespace LargeFileSorting.Infrastructure.Sorting;
 
-internal sealed class SortedRunWriter : ISortedRunWriter
+internal sealed class SortedFileWriter : ISortedFileWriter
 {
     private readonly BinaryWriter _writer;
 
-    public SortedRunWriter(string path, int bufferSize = FileBuffer.SizeBytes)
+    public SortedFileWriter(string path, int bufferSize = FileBuffer.SizeBytes)
     {
         FileStream stream = new(
             path,
@@ -18,7 +18,7 @@ internal sealed class SortedRunWriter : ISortedRunWriter
             FileOptions.SequentialScan);
         try
         {
-            _writer = new BinaryWriter(stream, SortedRunFormat.StrictUtf8);
+            _writer = new BinaryWriter(stream, SortedFileFormat.StrictUtf8);
         }
         catch
         {
@@ -29,8 +29,8 @@ internal sealed class SortedRunWriter : ISortedRunWriter
 
     public void Write(Record record)
     {
-        WriteFailureSimulation.OnSortedRunRecord();
-        SortedRunFormat.Write(_writer, record);
+        WriteFailureSimulation.OnSortedFileRecord();
+        SortedFileFormat.Write(_writer, record);
     }
 
     public void Dispose()

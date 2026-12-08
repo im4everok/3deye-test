@@ -8,7 +8,7 @@ namespace Sorter.Tests;
 public sealed class GeneratorToSorterWorkflowTests
 {
     [Fact]
-    public async Task Seeded_workflow_forces_repeated_merge_levels_with_one_and_four_workers()
+    public async Task Seeded_workflow_forces_repeated_merge_passes_with_one_and_four_workers()
     {
         using var directory = new TemporaryDirectory();
         string inputPath = Path.Combine(directory.Path, "generated.txt");
@@ -52,7 +52,7 @@ public sealed class GeneratorToSorterWorkflowTests
                 "--memory", memoryBytes,
                 "--workers", workers.ToString(CultureInfo.InvariantCulture),
                 "--temp-directory", temporaryParent,
-                "--merge-fan-in", "2");
+                "--max-files-per-merge", "2");
 
             Assert.True(sorted.ExitCode == 0, sorted.StandardError);
             Assert.Equal(string.Empty, sorted.StandardError);

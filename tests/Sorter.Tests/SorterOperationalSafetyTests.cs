@@ -70,7 +70,7 @@ public sealed class SorterOperationalSafetyTests
             "--memory", "200704",
             "--workers", "2",
             "--temp-directory", temporaryParent,
-            "--merge-fan-in", "2"
+            "--max-files-per-merge", "2"
         ];
 
         ConsoleResult[] results = await Task.WhenAll(
@@ -87,7 +87,7 @@ public sealed class SorterOperationalSafetyTests
     }
 
     [Fact]
-    public async Task Simulated_run_write_failure_preserves_input_and_cleans_all_partial_work()
+    public async Task Simulated_sorted_file_write_failure_preserves_input_and_cleans_all_partial_work()
     {
         using var directory = new TemporaryDirectory();
         string inputPath = Path.Combine(directory.Path, "input.txt");
@@ -99,7 +99,7 @@ public sealed class SorterOperationalSafetyTests
         File.WriteAllBytes(inputPath, inputBytes);
         Dictionary<string, string> environment = new()
         {
-            ["SORTER_TEST_FAIL_RUN_WRITE"] = "1"
+            ["SORTER_TEST_FAIL_SORTED_FILE_WRITE"] = "1"
         };
 
         ConsoleResult result = await SorterConsole.RunAsync(
@@ -112,7 +112,7 @@ public sealed class SorterOperationalSafetyTests
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains("simulated", result.StandardError, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("run", result.StandardError, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("sorted file", result.StandardError, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("write", result.StandardError, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(inputBytes, File.ReadAllBytes(inputPath));
         Assert.False(File.Exists(outputPath));

@@ -4,9 +4,9 @@ internal static class WriteFailureSimulation
 {
     private const string EnabledValue = "1";
 
-    public static void OnSortedRunRecord()
+    public static void OnSortedFileRecord()
     {
-        ThrowIfRequested("SORTER_TEST_FAIL_RUN_WRITE", "Sorted Run");
+        ThrowIfRequested("SORTER_TEST_FAIL_SORTED_FILE_WRITE", "sorted file");
     }
 
     public static void OnFinalOutputRecord()

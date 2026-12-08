@@ -5,10 +5,10 @@ namespace LargeFileSorting.Application.Sorting;
 public interface ISortingFiles
 {
     IRecordReader OpenInput(string path, long maximumRecordBytes);
-    ISortedRunReader OpenSortedRun(string path, int bufferSize);
-    ISortedRunWriter CreateSortedRunWriter(string path, int bufferSize);
+    ISortedFileReader OpenSortedFile(string path, int bufferSize);
+    ISortedFileWriter CreateSortedFileWriter(string path, int bufferSize);
     ISortingOutput CreateOutput(string path);
-    void DeleteSortedRun(string path);
+    void DeleteSortedFile(string path);
 }
 
 public interface IRecordReader : IDisposable
@@ -17,13 +17,13 @@ public interface IRecordReader : IDisposable
     Record? Read();
 }
 
-public interface ISortedRunReader : IDisposable
+public interface ISortedFileReader : IDisposable
 {
     string Path { get; }
     Record? Read();
 }
 
-public interface ISortedRunWriter : IDisposable
+public interface ISortedFileWriter : IDisposable
 {
     void Write(Record record);
 }

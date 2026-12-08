@@ -6,4 +6,4 @@ public sealed record SorterOptions(
     long MemoryBytes,
     int WorkerCount,
     string TemporaryDirectory,
-    int MergeFanIn);
+    int MaxFilesPerMerge);

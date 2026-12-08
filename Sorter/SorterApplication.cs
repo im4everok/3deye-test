@@ -10,9 +10,9 @@ internal static class SorterApplication
 {
     private const string Usage =
         "Usage: Sorter --input <path> --output <path> [--memory <bytes>] [--workers <count>] " +
-        "[--temp-directory <path>] [--merge-fan-in <count>]";
+        "[--temp-directory <path>] [--max-files-per-merge <count>]";
     private const long DefaultMemoryBytes = 256L * 1024 * 1024;
-    private const int DefaultMergeFanIn = 128;
+    private const int DefaultMaxFilesPerMerge = 128;
     private const int MaximumDefaultWorkerCount = 4;
     private static readonly int DefaultWorkerCount = Math.Min(Environment.ProcessorCount, MaximumDefaultWorkerCount);
 
@@ -44,7 +44,7 @@ internal static class SorterApplication
             "--memory",
             "--workers",
             "--temp-directory",
-            "--merge-fan-in");
+            "--max-files-per-merge");
 
         if (!options.TryGetValue("--input", out string? input) || string.IsNullOrWhiteSpace(input) ||
             !options.TryGetValue("--output", out string? output) || string.IsNullOrWhiteSpace(output))
@@ -66,12 +66,12 @@ internal static class SorterApplication
             throw new ArgumentException("Workers must be a positive integer.");
         }
 
-        int mergeFanIn = DefaultMergeFanIn;
-        if (options.TryGetValue("--merge-fan-in", out string? fanIn) &&
-            (!int.TryParse(fanIn, NumberStyles.None, CultureInfo.InvariantCulture, out mergeFanIn) ||
-            mergeFanIn < MergeMemoryPlan.MinimumFanIn))
+        int maxFilesPerMerge = DefaultMaxFilesPerMerge;
+        if (options.TryGetValue("--max-files-per-merge", out string? maxFilesPerMergeValue) &&
+            (!int.TryParse(maxFilesPerMergeValue, NumberStyles.None, CultureInfo.InvariantCulture, out maxFilesPerMerge) ||
+            maxFilesPerMerge < MergeResourcePlan.MinimumFilesPerMerge))
         {
-            throw new ArgumentException("Merge fan-in must be an integer of at least 2.");
+            throw new ArgumentException("Maximum files per merge must be an integer of at least 2.");
         }
 
         if (options.TryGetValue("--temp-directory", out string? temporaryDirectory) &&
@@ -100,6 +100,6 @@ internal static class SorterApplication
             throw new DirectoryNotFoundException("Temporary directory does not exist.");
         }
 
-        return new SorterOptions(inputPath, outputPath, memoryBytes, workerCount, temporaryParent, mergeFanIn);
+        return new SorterOptions(inputPath, outputPath, memoryBytes, workerCount, temporaryParent, maxFilesPerMerge);
     }
 }
