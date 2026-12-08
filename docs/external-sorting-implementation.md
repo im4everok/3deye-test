@@ -2,28 +2,24 @@
 
 This guide explains how the current Generator and Sorter implementations work, where batching and parallelism happen, and how the resource options trade CPU, RAM, temporary disk space, and disk I/O. Start with the [terminology and walkthrough](external-sorting-terminology.md) if Chunks, Sorted Runs, Record heads, buffers, or merge levels are unfamiliar.
 
-## 1. Architecture: vertical slices with logical responsibilities
+## 1. Architecture: feature folders in Application and Infrastructure
 
-The solution contains two console executables:
+The solution contains two thin console executables and two class libraries:
 
-- `Generator`: the test-file generation feature.
-- `Sorter`: the large-file sorting feature.
-
-These are vertical slices rather than horizontal Console, Application, and Infrastructure projects. Adding three or more assemblies would currently add project references and navigation without creating a new deployment seam or consumer.
-
-The responsibilities still exist inside each slice:
-
-| Responsibility | Current types |
+| Project | Feature folders and responsibilities |
 | --- | --- |
-| Console entry and argument handling | `Program`, `GeneratorApplication`, `SorterApplication`, `SorterOptions` |
-| Application behavior | `ExternalSorter`, `ChunkPipeline`, `Chunk`, `MergeMemoryPlan`, `SortedRunMerger` |
-| Record rules | `Record`, `RecordParser`, `RecordComparer`, `RecordMemory` |
-| File and storage adapters | `RecordReader`, `SortedRunFormat`, `SortedRunReader`, `SortedRunWriter`, `StorageSpace` |
-| Shared console parsing and validation | `PairedOptionParser`, `NewOutputPath` |
+| `LargeFileSorting.Application` | `Records`: Record rules and memory estimates; `Generation`: seeded generation and options; `Sorting`: Chunks, the worker pipeline, merge planning, merging, and sort options |
+| `LargeFileSorting.Infrastructure` | `Records`: UTF-8 input; `Generation`: staged text output; `Sorting`: binary run serialization and I/O, staged final output, working directories, and storage checks; `Files`: new-output validation |
+| `Generator` | Generator argument parsing, diagnostics, and composition |
+| `Sorter` | Sorter argument parsing, diagnostics, storage preflight, and composition |
 
-`ExternalSorter.Sort(options, workingDirectory)` is the Sorter's main module interface. Its caller does not need to know about channels, workers, Chunks, binary runs, priority queues, or intermediate merges.
+Both executables reference Application and Infrastructure. Infrastructure references Application, and Application has no project reference to Infrastructure. `PairedOptionParser` remains shared console source linked into both executables.
 
-Keeping those details inside one vertical slice gives locality: a change to run creation or merging is concentrated in the Sorter rather than spread across layer assemblies.
+Application defines `IGenerationOutput` for generated Records and `ISortingFiles` for sorting files. The sorting factory exposes focused input, run-reader, run-writer, and final-output ports. Infrastructure provides the concrete adapters, so algorithms do not open streams, serialize Records, delete files, or publish staged output. There is no general-purpose file-system abstraction.
+
+`ExternalSorter.Sort(options, workingDirectory, files)` is the Sorter's main module interface. Its caller does not need to know about channels, workers, Chunks, binary runs, priority queues, or intermediate merges. `RecordGenerator.Generate(options, output)` is the corresponding generation interface.
+
+Feature folders keep related behavior together in each project: a change to Record rules, generation, run creation, or merging has a clear home without mixing file adapters into the algorithms.
 
 ## 2. The complete pipeline
 
@@ -54,7 +50,7 @@ The Generator writes the generally unsorted source file, but that is the request
 
 ## 3. Generator
 
-`GeneratorApplication` parses `--output`, `--size`, and optional `--seed`, then generates Records sequentially.
+`GeneratorApplication` parses `--output`, `--size`, and optional `--seed`. `RecordGenerator` in Application generates Records sequentially through `IGenerationOutput`; `StagedGenerationOutput` in Infrastructure writes and publishes the text file.
 
 ### Phrase pool and duplicate pairs
 
@@ -215,7 +211,7 @@ This is a deliberate trade-off: storing both strings simplifies merging and outp
 Every intermediate and final merge uses:
 
 ```text
-PriorityQueue<SortedRunReader, Record>
+PriorityQueue<ISortedRunReader, Record>
 ```
 
 The priority is the current Record. The element is the reader that supplied it.
@@ -266,7 +262,7 @@ If a level starts with `R` runs and fan-in is `F`, the next level has:
 ceil(R / F) runs
 ```
 
-The final merge writes to a staging file in the output directory and publishes it only after complete success.
+The final merge writes through `ISortingOutput`. Infrastructure's `StagedSortingOutput` writes to a staging file in the output directory and publishes it only after complete success.
 
 ## 9. Merge memory planning
 

@@ -1,6 +1,7 @@
 using System.Text;
+using LargeFileSorting.Application.Records;
 
-namespace Sorter;
+namespace LargeFileSorting.Infrastructure.Sorting;
 
 internal static class SortedRunFormat
 {

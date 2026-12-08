@@ -1,6 +1,9 @@
-namespace Sorter;
+using LargeFileSorting.Application.Records;
+using LargeFileSorting.Application.Sorting;
 
-internal sealed class SortedRunReader : IDisposable
+namespace LargeFileSorting.Infrastructure.Sorting;
+
+internal sealed class SortedRunReader : ISortedRunReader
 {
     private readonly BinaryReader _reader;
 

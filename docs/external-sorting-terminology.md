@@ -1,6 +1,6 @@
 # External sorting terminology and walkthrough
 
-This document explains the Sorter in plain language. For exact memory formulas and class-level details, see the [external sorting implementation guide](external-sorting-implementation.md).
+This document explains the Sorter in plain language. Record rules and sorting algorithms live in `LargeFileSorting.Application`; file readers, writers, and staged output live in `LargeFileSorting.Infrastructure`. For exact memory formulas and class-level details, see the [external sorting implementation guide](external-sorting-implementation.md).
 
 ## 1. The shortest mental model
 
@@ -28,7 +28,7 @@ The temporary files are called **Sorted Runs**. They are always sorted before th
 | **Merge level** | One stage that reduces the number of Sorted Runs by merging groups | A step in the merge hierarchy |
 | **Buffer** | A reusable byte array used for file I/O | Memory |
 | **Worker** | A task that sorts Chunks and writes initial Sorted Runs | Concurrent execution, not data |
-| **Run-writer** | A `SortedRunWriter` object used by one worker to write one Sorted Run | An object, not a thread |
+| **Run-writer** | An `ISortedRunWriter` used by one worker, implemented by Infrastructure's `SortedRunWriter` | An object, not a thread |
 | **Emit** | Write the next Record to the result currently being built and advance its source | An operation, not an event |
 
 The most important distinction is:

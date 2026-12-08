@@ -1,8 +1,9 @@
 using System.Collections.Concurrent;
 using System.Runtime.ExceptionServices;
 using System.Threading.Channels;
+using LargeFileSorting.Application.Records;
 
-namespace Sorter;
+namespace LargeFileSorting.Application.Sorting;
 
 internal static class ChunkPipeline
 {
@@ -12,7 +13,8 @@ internal static class ChunkPipeline
         string inputPath,
         long memoryBytes,
         int workerCount,
-        string workingDirectory)
+        string workingDirectory,
+        ISortingFiles files)
     {
         int queueCapacity = workerCount;
         long reservedBufferBytes = ((long)workerCount + 1) * FileBuffer.SizeBytes;
@@ -36,7 +38,8 @@ internal static class ChunkPipeline
             chunkAllowance,
             workerCount,
             queueCapacity,
-            workingDirectory).GetAwaiter().GetResult();
+            workingDirectory,
+            files).GetAwaiter().GetResult();
     }
 
     private static async Task<ChunkSortingResult> CreateSortedRunsAsync(
@@ -44,7 +47,8 @@ internal static class ChunkPipeline
         long chunkAllowance,
         int workerCount,
         int queueCapacity,
-        string workingDirectory)
+        string workingDirectory,
+        ISortingFiles files)
     {
         Channel<ChunkWorkItem> channel = Channel.CreateBounded<ChunkWorkItem>(new BoundedChannelOptions(queueCapacity)
         {
@@ -84,6 +88,7 @@ internal static class ChunkPipeline
                 channel.Reader,
                 workingDirectory,
                 runPaths,
+                files,
                 cancellation.Token)));
         }
 
@@ -93,6 +98,7 @@ internal static class ChunkPipeline
                 inputPath,
                 chunkAllowance,
                 channel.Writer,
+                files,
                 cancellation.Token);
         });
         await Task.WhenAll(tasks);
@@ -109,6 +115,7 @@ internal static class ChunkPipeline
         string inputPath,
         long chunkAllowance,
         ChannelWriter<ChunkWorkItem> writer,
+        ISortingFiles files,
         CancellationToken cancellationToken)
     {
         try
@@ -116,14 +123,7 @@ internal static class ChunkPipeline
             Chunk chunk = new(chunkAllowance);
             long maximumRecordBytes = 0;
             long runNumber = 0;
-            using FileStream stream = new(
-                inputPath,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.Read,
-                FileBuffer.SizeBytes,
-                FileOptions.SequentialScan);
-            RecordReader reader = new(stream, RecordMemory.GetMaximumUtf8Bytes(chunkAllowance));
+            using IRecordReader reader = files.OpenInput(inputPath, RecordMemory.GetMaximumUtf8Bytes(chunkAllowance));
             while (reader.Read() is Record record)
             {
                 maximumRecordBytes = Math.Max(maximumRecordBytes, RecordMemory.EstimateBytes(record));
@@ -159,13 +159,14 @@ internal static class ChunkPipeline
         ChannelReader<ChunkWorkItem> reader,
         string workingDirectory,
         ConcurrentBag<string> runPaths,
+        ISortingFiles files,
         CancellationToken cancellationToken)
     {
         await foreach (ChunkWorkItem workItem in reader.ReadAllAsync(cancellationToken))
         {
             workItem.Chunk.Sort();
             string path = Path.Combine(workingDirectory, $"run-{workItem.RunNumber:D12}.bin");
-            using (SortedRunWriter writer = new(path))
+            using (ISortedRunWriter writer = files.CreateSortedRunWriter(path, FileBuffer.SizeBytes))
             {
                 foreach (Record record in workItem.Chunk.Records)
                 {

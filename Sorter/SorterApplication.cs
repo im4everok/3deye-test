@@ -1,5 +1,8 @@
 using System.Globalization;
 using ConsoleApplications;
+using LargeFileSorting.Application.Sorting;
+using LargeFileSorting.Infrastructure.Files;
+using LargeFileSorting.Infrastructure.Sorting;
 
 namespace Sorter;
 
@@ -19,17 +22,9 @@ internal static class SorterApplication
         {
             SorterOptions options = ParseArguments(args);
             StorageSpace.Validate(options.InputPath, options.OutputPath, options.TemporaryDirectory);
-            string workingDirectory = Path.Combine(options.TemporaryDirectory, $"sorter-{Guid.NewGuid():N}");
-            Directory.CreateDirectory(workingDirectory);
-            try
-            {
-                ExternalSorter.Sort(options, workingDirectory);
-            }
-            finally
-            {
-                Directory.Delete(workingDirectory, recursive: true);
-            }
-
+            using SortingWorkingDirectory workingDirectory = new(options.TemporaryDirectory);
+            SortingFiles files = new();
+            ExternalSorter.Sort(options, workingDirectory.Path, files);
             return 0;
         }
         catch (Exception exception)

@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace Sorter;
+namespace LargeFileSorting.Application.Records;
 
 public static class RecordParser
 {

@@ -1,4 +1,6 @@
 using System.Text;
+using LargeFileSorting.Application.Records;
+using LargeFileSorting.Infrastructure.Records;
 
 namespace Sorter.Tests;
 

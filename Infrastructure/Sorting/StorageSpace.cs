@@ -1,8 +1,8 @@
 using System.Globalization;
 
-namespace Sorter;
+namespace LargeFileSorting.Infrastructure.Sorting;
 
-internal static class StorageSpace
+public static class StorageSpace
 {
     private const long OutputTerminatorBytes = 1;
     private const long MinimumEncodedRecordBytes = 4;

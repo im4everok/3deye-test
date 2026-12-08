@@ -1,4 +1,4 @@
-namespace Sorter;
+namespace LargeFileSorting.Application.Records;
 
 internal static class RecordMemory
 {

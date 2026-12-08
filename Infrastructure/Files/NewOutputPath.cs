@@ -1,6 +1,6 @@
-namespace ConsoleApplications;
+namespace LargeFileSorting.Infrastructure.Files;
 
-internal static class NewOutputPath
+public static class NewOutputPath
 {
     public static string Validate(string output)
     {

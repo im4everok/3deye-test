@@ -1,4 +1,4 @@
-namespace Sorter;
+namespace LargeFileSorting.Application.Records;
 
 public sealed class RecordComparer : IComparer<Record>
 {

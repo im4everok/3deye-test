@@ -1,8 +1,10 @@
 using System.Text;
+using LargeFileSorting.Application.Records;
+using LargeFileSorting.Application.Sorting;
 
-namespace Sorter;
+namespace LargeFileSorting.Infrastructure.Records;
 
-internal sealed class RecordReader(Stream stream, long maximumRecordBytes)
+internal sealed class RecordReader(Stream stream, long maximumRecordBytes) : IRecordReader
 {
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     private static readonly byte[] Utf8Preamble = Encoding.UTF8.GetPreamble();
@@ -53,6 +55,11 @@ internal sealed class RecordReader(Stream stream, long maximumRecordBytes)
 
             buffer.WriteByte((byte)next);
         }
+    }
+
+    public void Dispose()
+    {
+        stream.Dispose();
     }
 
     private int GetContentOffset(MemoryStream buffer)

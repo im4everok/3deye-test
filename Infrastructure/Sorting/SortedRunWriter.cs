@@ -1,6 +1,9 @@
-namespace Sorter;
+using LargeFileSorting.Application.Records;
+using LargeFileSorting.Application.Sorting;
 
-internal sealed class SortedRunWriter : IDisposable
+namespace LargeFileSorting.Infrastructure.Sorting;
+
+internal sealed class SortedRunWriter : ISortedRunWriter
 {
     private readonly BinaryWriter _writer;
 
