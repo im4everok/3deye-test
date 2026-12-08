@@ -50,4 +50,27 @@ public sealed class RecordComparerTests
         Assert.True(_comparer.Compare(smaller, larger) < 0);
         Assert.True(_comparer.Compare(larger, smaller) > 0);
     }
+
+    [Fact]
+    public void Same_instance_compares_equal()
+    {
+        Record record = new(1, "Apple", "1. Apple");
+
+        Assert.Equal(0, _comparer.Compare(record, record));
+    }
+
+    [Fact]
+    public void Null_records_compare_equal()
+    {
+        Assert.Equal(0, _comparer.Compare(null, null));
+    }
+
+    [Fact]
+    public void Null_sorts_before_non_null()
+    {
+        Record record = new(1, "Apple", "1. Apple");
+
+        Assert.True(_comparer.Compare(null, record) < 0);
+        Assert.True(_comparer.Compare(record, null) > 0);
+    }
 }
