@@ -58,7 +58,7 @@ public static class RecordGenerator
 
     private static Record CreateRecord(long number, string text)
     {
-        string content = number.ToString(CultureInfo.InvariantCulture) + ". " + text;
+        string content = string.Create(CultureInfo.InvariantCulture, $"{number}. {text}");
         return new Record(number, text, content);
     }
 }
