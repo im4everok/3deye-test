@@ -34,6 +34,15 @@ dotnet test .\LargeFileSorting.slnx --configuration Release
 
 The normal test suite uses small temporary files. It does not require a real 100 GB input and does not run performance benchmarks.
 
+## Run from Visual Studio or Rider
+
+Both console projects include IDE launch profiles:
+
+1. Set **Generator** as the startup project, select **Generate sample file**, and click Run or Debug. This creates `sample-input.txt` in the solution directory with a fixed seed and a maximum size of one MiB.
+2. Set **Sorter** as the startup project, select **Sort sample file**, and click Run or Debug. This reads `sample-input.txt` and creates `sample-output.txt` in the solution directory using a 16 MiB memory budget, four workers, and a maximum of 128 files per merge.
+
+The profiles are intended for IDE Run/Debug buttons and use the solution directory as their working directory. Run Generator before Sorter. Because neither application overwrites existing files, delete both sample files before repeating the workflow. Sample outputs are excluded from Git.
+
 ## Quick start
 
 The following commands generate a one MiB maximum-size input and sort it with a 16 MiB approximate sorting memory budget, four workers, and a maximum of 128 files per merge:

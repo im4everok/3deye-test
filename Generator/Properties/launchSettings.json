@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json.schemastore.org/launchsettings.json",
+  "profiles": {
+    "Generate sample file": {
+      "commandName": "Project",
+      "commandLineArgs": "--output sample-input.txt --size 1048576 --seed 42",
+      "workingDirectory": "..",
+      "dotnetRunMessages": true
+    }
+  }
+}

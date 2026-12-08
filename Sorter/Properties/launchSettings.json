@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json.schemastore.org/launchsettings.json",
+  "profiles": {
+    "Sort sample file": {
+      "commandName": "Project",
+      "commandLineArgs": "--input sample-input.txt --output sample-output.txt --memory 16777216 --workers 4 --temp-directory . --max-files-per-merge 128",
+      "workingDirectory": "..",
+      "dotnetRunMessages": true
+    }
+  }
+}
