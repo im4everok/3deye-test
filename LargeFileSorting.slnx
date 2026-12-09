@@ -3,6 +3,9 @@
   <Project Path="Infrastructure/LargeFileSorting.Infrastructure.csproj" />
   <Project Path="Generator/Generator.csproj" />
   <Project Path="Sorter/Sorter.csproj" />
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/LargeFileSorting.Benchmarks/LargeFileSorting.Benchmarks.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Integration/LargeFileSorting.IntegrationTests.csproj" />
     <Project Path="tests/Unit/LargeFileSorting.UnitTests.csproj" />

@@ -19,6 +19,7 @@ For a plain-language explanation, start with [external sorting terminology and w
 | `Infrastructure/Sorting` | File adapters, binary SortedFiles, staged sorted output, storage checks, and cleanup |
 | `Generator`, `Sorter` | Thin console applications for arguments, diagnostics, and composition |
 | `CommandLine` | The paired-option parser linked into both console applications |
+| `benchmarks/LargeFileSorting.Benchmarks` | Manual BenchmarkDotNet comparisons and benchmark-only logical I/O measurements |
 | `tests/Integration` | Public console workflows for generation, sorting, external merging, and cleanup |
 | `tests/Unit` | Focused RecordReader and MergeResourcePlan tests |
 
@@ -149,4 +150,36 @@ Neither application has an overwrite mode. Use a new output path for every run. 
 
 ## Optional performance evaluation
 
-Performance measurements are separate from correctness tests. When comparing settings, reuse the same seeded input, memory budget, maximum files per merge, and storage devices; use distinct output paths; and measure elapsed time and actual temporary SortedFile bytes. Compare one worker with multiple workers rather than assuming that a larger worker count improves throughput.
+Performance measurements are separate from correctness tests. `LargeFileSorting.Benchmarks` is a manual console benchmark, not a test project, and is never run by `dotnet test`. It uses BenchmarkDotNet with one warmup iteration, three measured iterations, one invocation per iteration, standard timing reports, and `MemoryDiagnoser` managed-allocation reports.
+
+Run these commands from the repository root. The smoke command selects a one MiB fixture and one measured iteration, and runs only the four worker-count cases:
+
+```powershell
+dotnet run --project .\benchmarks\LargeFileSorting.Benchmarks\LargeFileSorting.Benchmarks.csproj --configuration Release -- --smoke --filter "*WorkerCountBenchmarks*"
+```
+
+For the default 500 MiB fixture and all comparisons, run:
+
+```powershell
+dotnet run --project .\benchmarks\LargeFileSorting.Benchmarks\LargeFileSorting.Benchmarks.csproj --configuration Release -- --fixture-size-mib 500 --filter "*"
+```
+
+Omitting `--fixture-size-mib` also selects 500 MiB. Combine `--smoke --fixture-size-mib 2` to retain one measured iteration with a different small fixture. BenchmarkDotNet arguments such as `--filter` are passed after `--`; `--filter "*"` selects all classes noninteractively. Replace the smoke filter above with `"*MemoryBudgetBenchmarks*"` or `"*MaxFilesPerMergeBenchmarks*"` to run one comparison class. The benchmark job uses the same `dotnet` host that started it, so invoking it with a specific SDK also directs BenchmarkDotNet's generated builds to that SDK.
+
+The three classes deliberately vary only one setting at a time:
+
+| Benchmark class | Varied setting | Fixed settings |
+| --- | --- | --- |
+| `WorkerCountBenchmarks` | Workers: `1`, `2`, `4`, `8` | 256 MiB memory, `MaxFilesPerMerge = 128` |
+| `MemoryBudgetBenchmarks` | Memory: `64`, `256`, `1024` MiB | 4 workers, `MaxFilesPerMerge = 128` |
+| `MaxFilesPerMergeBenchmarks` | `MaxFilesPerMerge`: `16`, `128` | 256 MiB memory, 4 workers |
+
+Each benchmark case generates one deterministic fixture with seed `2026` during global setup, outside measured iterations. Warmup and measured iterations share that input but receive new GUID-based output and temporary directories. Iteration cleanup deletes only its own output and temporary workspace; global cleanup deletes the shared fixture afterward. Unique paths prevent repeated iterations from overwriting files. If a run is interrupted, close all benchmark processes and then remove any leftover `large-file-sorting-benchmark-*` directories beneath the system temporary directory. Generated reports are retained.
+
+BenchmarkDotNet writes its normal reports beneath `BenchmarkDotNet.Artifacts`. Each run also creates a separate `BenchmarkDotNet.Artifacts/results/large-file-sorting-<timestamp>-<id>.csv` file. Its rows cover every BenchmarkDotNet engine invocation, including JIT, warmup, measured, and diagnoser invocations; use the invocation number with the engine log and use BenchmarkDotNet's standard summary for measured timing statistics. The CSV records the class and configuration, fixture bytes, stopwatch elapsed time, `Process.TotalProcessorTime` delta for all process threads, logical bytes read and written, initial and IntermediateSortedFile counts, and MergePass count. Logical reads include the input and each SortedFile read; logical writes include initial SortedFiles, IntermediateSortedFiles, and final output. The benchmark-only `CountingSortingFiles` decorator captures file sizes before SortedFiles are deleted. These are logical stream/file bytes, **not physical device I/O**, physical sector counts, or a cache-independent measurement. `MemoryDiagnoser` reports managed allocations; it does **not** report total process memory or peak RSS.
+
+A 500 MiB run requires **several GiB of free space** on the fixture, temporary, and output drives; start with at least **8 GiB free** and allow more when conservative storage preflight or merge settings require it. Iterations are cleaned sequentially, but a live iteration still needs the input, SortedFiles, staging output, and possible intermediate copies. The smoke fixture normally needs less than 100 MiB in addition to build artifacts.
+
+Generation and warmup populate operating-system caches, so the measurements generally describe warm-cache behavior. The first access to a newly generated fixture, storage-device state, other system activity, and later cached runs can still differ. These short runs do not model a controlled cold-cache test.
+
+Do not extrapolate these results linearly to 100 GB. A 500 MiB input has different cache behavior, RecordBatch and MergePass counts, temporary-file concurrency, disk pressure, and garbage-collector behavior. Results also depend on Record sizes, storage latency and bandwidth, CPU count, and free memory; only a representative 100 GB workload on the target machine can validate that scale.

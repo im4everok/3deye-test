@@ -48,3 +48,4 @@ _[Ss]cripts
 *.dot[Cc]over
 /sample-input.txt
 /sample-output.txt
+BenchmarkDotNet.Artifacts/
