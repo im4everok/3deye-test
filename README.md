@@ -19,7 +19,8 @@ For a plain-language explanation, start with [external sorting terminology and w
 | `Infrastructure/Sorting` | File adapters, binary SortedFiles, staged sorted output, storage checks, and cleanup |
 | `Generator`, `Sorter` | Thin console applications for arguments, diagnostics, and composition |
 | `CommandLine` | The paired-option parser linked into both console applications |
-| `tests/Sorter.Tests` | Public console tests plus focused Record and memory-planning tests |
+| `tests/Integration` | Public console workflows for generation, sorting, external merging, and cleanup |
+| `tests/Unit` | Focused RecordReader and MergeResourcePlan tests |
 
 Both console applications reference Application and Infrastructure. Infrastructure references Application; Application does not reference Infrastructure. The console applications compose the algorithms with file adapters through `IGenerationOutput` and `ISortingFiles`.
 
@@ -30,6 +31,8 @@ Install the .NET 10 SDK, then run these commands from the repository root:
 ```powershell
 dotnet build .\LargeFileSorting.slnx --configuration Release
 dotnet test .\LargeFileSorting.slnx --configuration Release
+dotnet test .\tests\Unit\LargeFileSorting.UnitTests.csproj --configuration Release
+dotnet test .\tests\Integration\LargeFileSorting.IntegrationTests.csproj --configuration Release
 ```
 
 The normal test suite uses small temporary files. It does not require a real 100 GB input and does not run performance benchmarks.

@@ -1,16 +1,16 @@
 using System.Globalization;
 using System.Text;
 
-namespace Sorter.Tests;
+namespace LargeFileSorting.IntegrationTests;
 
-internal static class SortedOutput
+internal static class OutputAssertions
 {
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
     public static string[] ReadRecords(string outputPath)
     {
         byte[] bytes = File.ReadAllBytes(outputPath);
-        Assert.False(bytes is [0xEF, 0xBB, 0xBF, ..], "Output must not contain a UTF-8 BOM.");
+        Assert.False(bytes is [0xEF, 0xBB, 0xBF, ..], "Output must not start with a UTF-8 BOM.");
         if (bytes.Length == 0)
         {
             return [];
@@ -34,7 +34,8 @@ internal static class SortedOutput
         {
             Assert.True(
                 Compare(output[index - 1], output[index]) <= 0,
-                $"Records at positions {index} and {index + 1} are out of order: {output[index - 1]} / {output[index]}");
+                $"Records at positions {index} and {index + 1} are out of order: " +
+                $"{output[index - 1]} / {output[index]}");
         }
     }
 

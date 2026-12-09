@@ -8,7 +8,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Application\LargeFileSorting.Application.csproj" />
-    <InternalsVisibleTo Include="Sorter.Tests" />
+    <InternalsVisibleTo Include="LargeFileSorting.UnitTests" />
   </ItemGroup>
 
 </Project>

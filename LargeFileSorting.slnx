@@ -4,6 +4,7 @@
   <Project Path="Generator/Generator.csproj" />
   <Project Path="Sorter/Sorter.csproj" />
   <Folder Name="/tests/">
-    <Project Path="tests/Sorter.Tests/Sorter.Tests.csproj" />
+    <Project Path="tests/Integration/LargeFileSorting.IntegrationTests.csproj" />
+    <Project Path="tests/Unit/LargeFileSorting.UnitTests.csproj" />
   </Folder>
 </Solution>

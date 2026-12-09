@@ -1,22 +1,36 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
-namespace Sorter.Tests;
+namespace LargeFileSorting.IntegrationTests;
 
 internal sealed record ConsoleResult(int ExitCode, string StandardOutput, string StandardError);
 
-internal static class ConsoleRunner
+internal static class ConsoleProcess
 {
-    public static async Task<ConsoleResult> RunAsync(
+    public static Task<ConsoleResult> RunGeneratorAsync(params string[] arguments)
+    {
+        return RunAsync("Generator.dll", arguments);
+    }
+
+    public static Task<ConsoleResult> RunSorterAsync(params string[] arguments)
+    {
+        return RunAsync("Sorter.dll", arguments);
+    }
+
+    public static Task<ConsoleResult> RunSorterAsync(
+        IReadOnlyDictionary<string, string> environment,
+        params string[] arguments)
+    {
+        return RunAsync("Sorter.dll", arguments, environment);
+    }
+
+    private static async Task<ConsoleResult> RunAsync(
         string assemblyName,
-        string applicationName,
         string[] arguments,
         IReadOnlyDictionary<string, string>? environment = null)
     {
         string assemblyPath = Path.Combine(AppContext.BaseDirectory, assemblyName);
-        Assert.True(
-            File.Exists(assemblyPath),
-            $"{applicationName} executable assembly was not found at {assemblyPath}.");
+        Assert.True(File.Exists(assemblyPath), $"Console assembly was not found at {assemblyPath}.");
 
         ProcessStartInfo startInfo = new()
         {
@@ -40,7 +54,7 @@ internal static class ConsoleRunner
         }
 
         using Process process = new() { StartInfo = startInfo };
-        Assert.True(process.Start(), $"The {applicationName} process could not be started.");
+        Assert.True(process.Start(), "The console process could not be started.");
         Task<string> standardOutput = process.StandardOutput.ReadToEndAsync();
         Task<string> standardError = process.StandardError.ReadToEndAsync();
         await process.WaitForExitAsync();

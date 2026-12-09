@@ -1,7 +1,9 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>LargeFileSorting.UnitTests</AssemblyName>
+    <RootNamespace>LargeFileSorting.UnitTests</RootNamespace>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
@@ -15,8 +17,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\Generator\Generator.csproj" />
-    <ProjectReference Include="..\..\Sorter\Sorter.csproj" />
+    <ProjectReference Include="..\..\Application\LargeFileSorting.Application.csproj" />
+    <ProjectReference Include="..\..\Infrastructure\LargeFileSorting.Infrastructure.csproj" />
   </ItemGroup>
 
   <ItemGroup>
