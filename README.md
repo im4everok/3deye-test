@@ -47,6 +47,8 @@ Both console projects include IDE launch profiles:
 
 The profiles are intended for IDE Run/Debug buttons and use the solution directory as their working directory. Run Generator before Sorter. Because neither application overwrites existing files, delete both sample files before repeating the workflow. Sample outputs are excluded from Git.
 
+To run all benchmark comparisons with the small fixture, select the **Benchmark smoke** profile on `LargeFileSorting.Benchmarks` and click Run or Debug. Reports are written beneath `BenchmarkDotNet.Artifacts` in the solution directory.
+
 ## Quick start
 
 The following commands generate a one MiB maximum-size input and sort it with a 16 MiB approximate sorting memory budget, four workers, and a maximum of 128 files per merge:

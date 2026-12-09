@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json.schemastore.org/launchsettings.json",
+  "profiles": {
+    "Benchmark smoke": {
+      "commandName": "Project",
+      "commandLineArgs": "--smoke --filter \"*\"",
+      "workingDirectory": "../..",
+      "dotnetRunMessages": true
+    }
+  }
+}
