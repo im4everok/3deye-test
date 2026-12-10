@@ -12,4 +12,6 @@ The five canonical triage roles use their default label strings as `Status:` val
 
 Domain documentation uses a single-context layout. See `docs/agents/domain.md`.
 
-Dont leave comments. xml comments are allowed but are considered noise, everything shold be wriiten in a way that you dont need comments.
+### Comments
+
+Do not add comments on your own: write code that does not need them. Keep comments the user has written, and add comments only when the user asks for them.
