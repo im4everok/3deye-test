@@ -4,7 +4,7 @@ using Record = LargeFileSorting.Records.Record;
 
 namespace LargeFileSorting.UnitTests;
 
-public sealed class SortedFileSplitterTests
+public sealed class SortedFileCreatorTests
 {
     private const long ThreeRecordsOfSixCharacters = 3 * (80 + 2 * 6);
 
@@ -17,9 +17,9 @@ public sealed class SortedFileSplitterTests
         string[] input = [.. Enumerable.Range(0, recordCount).Select(index => $"{index % 10}. {(char)('z' - index % 26)}{(char)('a' + index % 7)}x")];
         string inputPath = directory.FilePath("input.txt");
         File.WriteAllText(inputPath, string.Join('\n', input) + '\n', new UTF8Encoding(false));
-        SortedFileSplitter splitter = new(directory.Path, workers, workers * ThreeRecordsOfSixCharacters);
+        SortedFileCreator creator = new(directory.Path, workers, workers * ThreeRecordsOfSixCharacters);
 
-        IReadOnlyList<string> files = splitter.CreateSortedFiles(inputPath);
+        IReadOnlyList<string> files = creator.CreateSortedFiles(inputPath);
 
         Assert.Equal(expectedFiles, files.Count);
         List<string> allRecords = [];
@@ -38,7 +38,7 @@ public sealed class SortedFileSplitterTests
     public void Constructor_WhenMemoryCannotHoldAnyLine_Throws()
     {
         ArgumentException exception = Assert.Throws<ArgumentException>(
-            () => new SortedFileSplitter(Path.GetTempPath(), workerCount: 4, memoryBytes: 320));
+            () => new SortedFileCreator(Path.GetTempPath(), workerCount: 4, memoryBytes: 320));
 
         Assert.Contains("too small", exception.Message);
     }
@@ -50,9 +50,9 @@ public sealed class SortedFileSplitterTests
         string inputPath = directory.FilePath("input.txt");
         string validLines = string.Concat(Enumerable.Range(0, 20).Select(index => $"{index}. abc\n"));
         File.WriteAllText(inputPath, validLines + "broken\n");
-        SortedFileSplitter splitter = new(directory.Path, workerCount: 4, memoryBytes: 4 * ThreeRecordsOfSixCharacters);
+        SortedFileCreator creator = new(directory.Path, workerCount: 4, memoryBytes: 4 * ThreeRecordsOfSixCharacters);
 
-        InvalidDataException exception = Assert.Throws<InvalidDataException>(() => splitter.CreateSortedFiles(inputPath));
+        InvalidDataException exception = Assert.Throws<InvalidDataException>(() => creator.CreateSortedFiles(inputPath));
 
         Assert.Contains("Line 21", exception.Message);
     }

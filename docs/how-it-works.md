@@ -8,7 +8,7 @@ input.txt ──► read RecordBatches ──► N workers: sort + write ──�
                                                                  ...                ─┘   (priority queue)
 ```
 
-## Phase 1: split (`SortedFileSplitter`)
+## Phase 1: create sorted files (`SortedFileCreator`)
 
 1. `RecordReader` reads the input sequentially in 64 KiB chunks, finds line ends, decodes strict UTF-8 and parses each line into a `Record`.
 2. `ReadBatches` groups Records into a `RecordBatch` until its estimated memory reaches `memory / workers`.
@@ -54,7 +54,7 @@ If there are more SortedFiles than `--max-files-per-merge`, they are merged in g
 
 | Phase | Record data | Fixed buffers |
 | --- | --- | --- |
-| Split | at most `workers` batches × `memory / workers` | 64 KiB read buffer + 64 KiB writer per worker |
+| Create sorted files | at most `workers` batches × `memory / workers` | 64 KiB read buffer + 64 KiB writer per worker |
 | Merge | one CurrentRecord per open file | 64 KiB per open file + 64 KiB writer |
 
 A batch's estimate per Record is 80 bytes of object overhead (Record object, string header, list slot) plus 2 bytes per UTF-16 character. A single line longer than one batch can hold is rejected with its line number instead of being allocated.

@@ -16,8 +16,8 @@ public sealed class ExternalSorter
         using StagedOutputFile output = new(_options.OutputPath);
         using WorkingDirectory workingDirectory = new(_options.TemporaryDirectory);
 
-        SortedFileSplitter splitter = new(workingDirectory.Path, _options.WorkerCount, _options.MemoryBytes);
-        IReadOnlyList<string> sortedFiles = splitter.CreateSortedFiles(_options.InputPath);
+        SortedFileCreator creator = new(workingDirectory.Path, _options.WorkerCount, _options.MemoryBytes);
+        IReadOnlyList<string> sortedFiles = creator.CreateSortedFiles(_options.InputPath);
 
         SortedFileMerger merger = new(workingDirectory.Path, _options.MaxFilesPerMerge);
         merger.Merge(sortedFiles, output);

@@ -4,14 +4,14 @@ using LargeFileSorting.Records;
 
 namespace LargeFileSorting.Sorting;
 
-internal sealed class SortedFileSplitter
+internal sealed class SortedFileCreator
 {
     private readonly string _workingDirectory;
     private readonly int _workerCount;
     private readonly long _batchCapacityBytes;
     private int _sortedFileCount;
 
-    public SortedFileSplitter(string workingDirectory, int workerCount, long memoryBytes)
+    public SortedFileCreator(string workingDirectory, int workerCount, long memoryBytes)
     {
         _workingDirectory = workingDirectory;
         _workerCount = workerCount;

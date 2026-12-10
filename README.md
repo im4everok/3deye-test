@@ -15,7 +15,7 @@ The code is organised by feature (vertical slices). Each slice owns its logic an
 | --- | --- |
 | `LargeFileSorting/Records` | `Record` (parsing and ordering) and `RecordReader` (strict UTF-8 line input) |
 | `LargeFileSorting/Generation` | `GeneratorOptions` and the seeded duplicate-pair `RecordGenerator` |
-| `LargeFileSorting/Sorting` | `SorterOptions`, `ExternalSorter`, `SortedFileSplitter`, `SortedFileMerger`, `RecordBatch`, and the binary SortedFile reader and writer |
+| `LargeFileSorting/Sorting` | `SorterOptions`, `ExternalSorter`, `SortedFileCreator`, `SortedFileMerger`, `RecordBatch`, and the binary SortedFile reader and writer |
 | `LargeFileSorting/Files` | `StagedOutputFile`, which publishes output only after success and is shared by both applications |
 | `LargeFileSorting/CommandLine` | `CommandLineOptions`, the paired `--option value` parser |
 | `Generator`, `Sorter` | `Program.cs` composition roots: parse options, construct the feature objects, report errors |
@@ -101,7 +101,7 @@ Ordering compares the text with `StringComparison.Ordinal` (case-sensitive, cult
 
 ## Memory, disk, and concurrency
 
-- **Memory.** `--memory` bounds Record data: each worker gets a RecordBatch of `memory / workers`, and at most `workers` batches exist at once. Fixed 64 KiB I/O buffers come on top of that: one per worker and one for the reader while splitting, and one per open file plus one writer while merging (about 8 MiB at 128 files). `--memory` is not a hard process-wide limit, because runtime and garbage-collector overhead are not counted.
+- **Memory.** `--memory` bounds Record data: each worker gets a RecordBatch of `memory / workers`, and at most `workers` batches exist at once. Fixed 64 KiB I/O buffers come on top of that: one per worker and one for the reader while creating sorted files, and one per open file plus one writer while merging (about 8 MiB at 128 files). `--memory` is not a hard process-wide limit, because runtime and garbage-collector overhead are not counted.
 - **Oversized lines.** A single line too large for one RecordBatch fails with its line number before it is allocated.
 - **Disk.** External sorting trades disk for memory. Plan for about 2× the input size in `--temp-directory` plus 1× for the output. Disk-full errors are reported as I/O failures and go through the same cleanup.
 - **Concurrency.** One reader feeds up to `--workers` sorting threads through `Parallel.ForEach`. Merging is sequential. More workers help only while sorting, rather than disk throughput or the sequential merge, is the bottleneck.
