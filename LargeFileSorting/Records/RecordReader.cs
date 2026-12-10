@@ -22,7 +22,7 @@ internal sealed class RecordReader : IDisposable
         _maximumLineBytes = maximumLineBytes;
     }
 
-    public int LineNumber { get; private set; }
+    public long LineNumber { get; private set; }
 
     public static RecordReader Open(string path, int maximumLineBytes)
     {
