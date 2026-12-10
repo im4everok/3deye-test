@@ -42,7 +42,7 @@ The public console interfaces are the primary verification seam. A caller can ge
 26. As an operator, I want a configurable temporary directory, so that I can place temporary sorted files on a drive with sufficient capacity.
 27. As an operator, I want a bounded MaxFilesPerMerge with intermediate merge passes when necessary, so that the Sorter does not exhaust file handles or merge buffers.
 28. As an operator, I want exhausted SortedFiles deleted during merging and all remaining sorted files cleaned up afterward, so that temporary storage is reclaimed promptly.
-29. As an operator, I want free-space validation and clear disk-full failures, so that insufficient storage is reported rather than causing unexplained corruption.
+29. As an operator, I want documented disk requirements and clear disk-full failures, so that insufficient storage is reported rather than causing unexplained corruption.
 30. As an evaluator, I want the same input to sort correctly with different worker counts and forced small resource limits, so that concurrency and multi-pass merging are verifiable on small test data.
 31. As an evaluator, I want tests to verify both ordering and preservation of the complete input Record multiset, so that a test cannot pass after records are duplicated or lost.
 32. As an applicant, I want command examples and resource trade-offs documented, so that an evaluator can execute and assess the solution without guessing its assumptions.
@@ -52,10 +52,10 @@ The public console interfaces are the primary verification seam. A caller can ge
 
 ### Solution and module structure
 
-- Build one .NET 10 solution with two thin console executables named Generator and Sorter, Application and Infrastructure class libraries, and an automated test project.
-- Organize both libraries into Records, Generation, and Sorting feature folders as applicable. Application owns Record rules, options, generation, and sorting algorithms; Infrastructure owns concrete file and storage adapters.
-- Keep command-line parsing, diagnostics, and composition in the executables. Infrastructure references Application, but Application does not reference Infrastructure.
-- Use small behavior-focused output and sorting-file ports at the Application/Infrastructure seam. Do not introduce controllers, repositories, service locators, dependency-injection containers, or a general-purpose file-system abstraction.
+- Build one .NET 10 solution with two thin console executables named Generator and Sorter, one `LargeFileSorting` class library, unit and integration test projects, and an optional benchmark project.
+- Organize the library as vertical slices: Records, Generation, and Sorting each own their logic and file I/O. Small shared folders hold `StagedOutputFile` and `CommandLineOptions`.
+- Each executable's `Program.cs` is its composition root: it parses options, constructs feature objects explicitly, and maps failures to diagnostics and exit codes.
+- Use concrete instance classes with constructor parameters. Do not introduce interfaces without a second implementation, dependency-injection containers, service locators, or a general-purpose file-system abstraction. Do not use async where all work is CPU-bound or uses synchronous file I/O.
 - Installing and verifying the .NET 10 SDK is a prerequisite because the current environment does not expose a `dotnet` command on its PATH.
 
 ### Command-line contracts
@@ -106,18 +106,18 @@ The public console interfaces are the primary verification seam. A caller can ge
 
 - Read the input sequentially with buffered I/O. Never create an all-lines collection or load the whole file into one string or byte array.
 - Fill a RecordBatch with complete Records until its conservatively estimated managed-memory cost reaches its derived allowance.
-- The memory option is an approximate total RecordBatch-data budget shared by the RecordBatch being read, queued RecordBatches, and RecordBatches actively being sorted. It is not a per-RecordBatch value or an exact process-wide RSS guarantee.
-- Derive individual RecordBatch allowances from the total budget, queue capacity, and worker count. Include string, object, collection, and buffer overhead in estimates rather than counting only input bytes.
-- Use one sequential reader and a bounded channel of RecordBatches. A full channel applies backpressure to the reader.
-- Use a bounded set of workers to sort RecordBatches and write independent binary SortedFiles. Workers must not write concurrently to the same sorted file or final output.
+- The memory option is an approximate total budget for Record data. Each worker owns at most one RecordBatch, so each RecordBatch's capacity is `memory / workers`. It is not an exact process-wide RSS guarantee; fixed 64 KiB I/O buffers are documented separately.
+- Estimate each Record's object, string, and list-slot overhead in addition to its UTF-16 characters, rather than counting only input bytes.
+- Use one sequential reader exposed as a lazy sequence of RecordBatches, consumed by `Parallel.ForEach` with a non-buffering partitioner so each worker takes exactly one RecordBatch at a time.
+- Workers sort RecordBatches and write independent binary SortedFiles. Workers must not write concurrently to the same sorted file or final output.
 - A SortedFile stores length-delimited binary data rather than delimiter-based temporary text. Its representation must retain the parsed keys and original Record content needed for merging and output.
 - After all initial sorted files are available, merge them by holding at most one current Record per open sorted file in a priority queue.
 - On each merge iteration, dequeue the smallest current Record, write it, advance only its source sorted file, and enqueue that sorted file's next Record if one exists.
 - Open no more than the configured maximum files per merge at once. If more sorted files exist, merge groups into larger intermediate sorted files until a final pass can produce the output.
-- Bound per-file merge buffers and include them in resource reasoning. A high MaxFilesPerMerge must not silently bypass the memory budget.
-- Delete each sorted file after it is exhausted and its reader is closed. Clean up all remaining temporary sorted files in failure and success paths.
+- Each open sorted file uses one fixed 64 KiB buffer; document the merge's buffer cost for the configured MaxFilesPerMerge.
+- Open sorted files with delete-on-close so that each is deleted as soon as it is exhausted. Clean up all remaining temporary sorted files in failure and success paths.
 - Write final output through a staging file in the destination location and publish it only after a completely successful merge. The original input remains untouched.
-- Validate available temporary and output storage conservatively using input size and actual serialization estimates where possible. Treat disk-full handling as necessary even after preflight checks.
+- Do not run a free-space preflight; any static estimate is either too loose to help or too conservative for 100 GB inputs. Document the disk requirement and report disk-full I/O failures through the normal cleanup path.
 
 ### Documentation and operational behavior
 
@@ -139,7 +139,7 @@ The public console interfaces are the primary verification seam. A caller can ge
 - Cover empty input, one Record, an unterminated final Record, already sorted input, reverse-sorted input, and duplicate complete Records.
 - Cover Generator duplicate guarantees, pair-level size accounting, UTF-8 byte counts, LF termination, seed reproducibility, printed automatically selected seeds, tiny targets, and refusal to overwrite.
 - Force multiple RecordBatches and multiple merge passes with small memory and maximum files per merge settings. Execute equivalent inputs with one and multiple workers and verify identical required ordering and Record preservation.
-- Verify that malformed input and induced I/O failures preserve the input, leave no published output, return nonzero exit codes, and clean temporary sorted files where the test environment can observe them reliably.
+- Verify that malformed input, including a late malformed Record processed with several workers, preserves the input, leave no published output, return nonzero exit codes, and clean temporary sorted files where the test environment can observe them reliably.
 - Keep performance tests optional and separate. A small benchmark may compare worker counts and report elapsed time, memory estimates, and temporary bytes, but no normal test should require a real 100 GB file.
 
 ## Out of Scope

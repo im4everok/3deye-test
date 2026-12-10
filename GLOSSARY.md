@@ -4,10 +4,11 @@ This context covers generating number-and-text Records and ordering arbitrarily 
 
 ## Code map
 
-- `Application/Records` defines Record rules; `Infrastructure/Records` reads them from UTF-8 files.
-- `Application/Generation` creates duplicate pairs; `Infrastructure/Generation` stages and publishes their text output.
-- `Application/Sorting` owns RecordBatch and SortedFile creation and merging decisions; `Infrastructure/Sorting` owns their concrete file formats and I/O.
-- `Generator` and `Sorter` are the command-line entry points.
+- `LargeFileSorting/Records` defines Record rules and reads Records from UTF-8 files.
+- `LargeFileSorting/Generation` creates duplicate pairs.
+- `LargeFileSorting/Sorting` splits input into SortedFiles, merges them, and owns the SortedFile format.
+- `LargeFileSorting/Files` stages and publishes output for both applications.
+- `Generator` and `Sorter` are the command-line entry points and composition roots.
 
 ## Language
 
