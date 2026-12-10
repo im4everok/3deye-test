@@ -72,4 +72,6 @@ A SortedFile is about the size of the input plus roughly 10 bytes per Record. Pl
 | `--workers` | Parallelises the CPU-heavy sorting. Reading and the final merge remain sequential, so returns diminish beyond the core count or disk bandwidth. |
 | `--temp-directory` | Put it on a fast drive with free space, ideally separate from the input. |
 
-A reasonable 100 GB command: `--memory 4294967296 --workers 4 --max-files-per-merge 512`. This keeps memory around 4 GiB, and every Record is written to temporary storage once and merged once.
+A reasonable 100 GB command: `--memory 4294967296 --workers 4 --max-files-per-merge 512`. This keeps Record data around 4 GiB, and every Record is written to temporary storage once and merged once.
+
+`--memory` bounds Record data, not the whole process. The .NET garbage collector lets finished batches linger until its next full collection, so the measured process peak is about 2.5× `--memory` (654 MB for the 256 MiB default). For a hard ceiling, set the `DOTNET_GCHeapHardLimit` environment variable: a 352 MB heap limit still completed a 1 GiB sort at the default `--memory`, but about 50% slower.

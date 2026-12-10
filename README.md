@@ -19,7 +19,7 @@ The code is organised by feature (vertical slices). Each slice owns its logic an
 | `LargeFileSorting/Files` | `StagedOutputFile`, which publishes output only after success and is shared by both applications |
 | `LargeFileSorting/CommandLine` | `CommandLineOptions`, the paired `--option value` parser |
 | `Generator`, `Sorter` | `Program.cs` composition roots: parse options, construct the feature objects, report errors |
-| `tests/Unit` | Record parsing and ordering, RecordReader framing and limits, generator guarantees |
+| `tests/Unit` | Record parsing and ordering, RecordReader framing and limits, generator guarantees, RecordBatch capacity, the SortedFile format, SortedFile creation and multi-pass merging |
 | `tests/Integration` | Runs both console applications as processes and checks files, exit codes, and diagnostics |
 | `benchmarks/LargeFileSorting.Benchmarks` | Manual BenchmarkDotNet comparisons of workers, memory, and files per merge |
 
@@ -104,9 +104,40 @@ Ordering compares the text with `StringComparison.Ordinal` (case-sensitive, cult
 - **Memory.** `--memory` bounds Record data: each worker gets a RecordBatch of `memory / workers`, and at most `workers` batches exist at once. Fixed 64 KiB I/O buffers come on top of that: one per worker and one for the reader while creating sorted files, and one per open file plus one writer while merging (about 8 MiB at 128 files). `--memory` is not a hard process-wide limit, because runtime and garbage-collector overhead are not counted.
 - **Oversized lines.** A single line too large for one RecordBatch fails with its line number before it is allocated.
 - **Disk.** External sorting trades disk for memory. Plan for about 2× the input size in `--temp-directory` plus 1× for the output. Disk-full errors are reported as I/O failures and go through the same cleanup.
-- **Concurrency.** One reader feeds up to `--workers` sorting threads through `Parallel.ForEach`. Merging is sequential. More workers help only while sorting, rather than disk throughput or the sequential merge, is the bottleneck.
+- **Concurrency.** Up to `--workers` threads sort and write batches in parallel, taking turns to read the input through `Parallel.ForEach`. Merging is sequential. Extra workers stop helping once the sequential reading and merging dominate; see the measurements below.
+- **Interruption.** Ctrl+C or killing the process skips cleanup: the hidden staging file and the working directory remain and can be deleted by hand. SortedFiles that are open at that moment are deleted by the operating system.
 
-On a 1 GiB generated file (30.8 million Records, i7-11850H, NVMe, defaults), the Sorter took 52 s with 1 worker and 27 s with 4 workers.
+## Measured performance
+
+Measured on an i7-11850H (16 logical cores) with an NVMe SSD and a warm file cache. Single runs unless stated, so differences of 1–2 s are noise.
+
+A 20 GiB generated file (619,824,540 Records, seed 42) with default settings:
+
+| Measure | Result |
+| --- | --- |
+| Generation | 78 s |
+| Sort | 640 s (about 32 MB/s), 1,334 SortedFiles, two merge passes |
+| Peak process memory | 862 MB |
+| Peak temporary disk | 25.2 GiB (1.26× the input) |
+| Verification | An independent checker confirmed the output is ordered and holds exactly the input's Records |
+
+The 1 GiB sort takes about 24 s, so 20 GiB taking 640 s is about 1.3× a linear projection: the second merge pass rereads and rewrites everything once more. Memory stays flat as the input grows.
+
+Workers on a 1 GiB file (seed 42):
+
+| Workers | `--memory` | Time |
+| --- | --- | --- |
+| 1 | 256 MiB | 45.0 s |
+| 2 | 256 MiB | 29.7 s |
+| 4 | 256 MiB | 23.6 s |
+| 8 | 256 MiB | 28.2 s |
+| 16 | 256 MiB | 30.8 s |
+| 8 | 1 GiB | 22.4 s |
+| 16 | 1 GiB | 24.4 s |
+
+Creating sorted files scales from 34 s with one worker to 13 s with four; the sequential merge takes about 9 s regardless. Beyond four workers the sequential parts dominate and smaller batches add merge work, which is why the default is at most four.
+
+I/O buffer size on the same file, 4 workers, three runs each: 4 KiB averaged 26.0 s, 64 KiB 24.3 s, 1 MiB 24.5 s. 64 KiB removes most per-call overhead; larger buffers did not help.
 
 ## Exit codes
 
