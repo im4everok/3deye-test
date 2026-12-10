@@ -119,7 +119,6 @@ A 20 GiB generated file (619,824,540 Records, seed 42) with default settings:
 | Sort | 640 s (about 32 MB/s), 1,334 SortedFiles, two merge passes |
 | Peak process memory | 862 MB |
 | Peak temporary disk | 25.2 GiB (1.26× the input) |
-| Verification | An independent checker confirmed the output is ordered and holds exactly the input's Records |
 
 The 1 GiB sort takes about 24 s, so 20 GiB taking 640 s is about 1.3× a linear projection: the second merge pass rereads and rewrites everything once more. Memory stays flat as the input grows.
 
