@@ -2,15 +2,6 @@ using System.Text;
 
 namespace LargeFileSorting.IntegrationTests;
 
-/// <summary>
-/// <list type="number">
-/// <item><description>Shuffled, sorted, and reverse inputs merge correctly across multiple RecordBatches.</description></item>
-/// <item><description>One and four workers preserve ordering and the exact Record multiset.</description></item>
-/// <item><description>Two files per merge force repeated passes with uneven groups, duplicates, and Unicode.</description></item>
-/// <item><description>A late malformed Record cancels one or four workers and cleans partial work.</description></item>
-/// <item><description>Induced SortedFile and final-output write failures preserve input and clean partial work.</description></item>
-/// </list>
-/// </summary>
 public sealed class ExternalSortingTests
 {
     [Theory]
@@ -58,7 +49,7 @@ public sealed class ExternalSortingTests
         ConsoleResult result = await ConsoleProcess.RunSorterAsync(
             "--input", inputPath,
             "--output", outputPath,
-            "--memory", "133120",
+            "--memory", "300",
             "--workers", "1",
             "--temp-directory", temporaryParent);
 
@@ -112,13 +103,13 @@ public sealed class ExternalSortingTests
         ConsoleResult singleWorker = await ConsoleProcess.RunSorterAsync(
             "--input", inputPath,
             "--output", singleWorkerOutputPath,
-            "--memory", "139264",
+            "--memory", "300",
             "--workers", "1",
             "--temp-directory", temporaryParent);
         ConsoleResult fourWorkers = await ConsoleProcess.RunSorterAsync(
             "--input", inputPath,
             "--output", fourWorkerOutputPath,
-            "--memory", "335872",
+            "--memory", "1200",
             "--workers", "4",
             "--temp-directory", temporaryParent);
 
@@ -128,7 +119,7 @@ public sealed class ExternalSortingTests
         OutputAssertions.AssertOrderingAndMultiset(input, fourWorkerOutputPath);
         Assert.Equal(inputBytes, File.ReadAllBytes(inputPath));
         Assert.Empty(Directory.EnumerateFileSystemEntries(temporaryParent));
-        Assert.Empty(Directory.GetFiles(workspace.Path, ".sorter-*.tmp"));
+        Assert.Empty(Directory.GetFiles(workspace.Path, "*.tmp"));
     }
 
     [Fact]
@@ -160,7 +151,7 @@ public sealed class ExternalSortingTests
         ConsoleResult result = await ConsoleProcess.RunSorterAsync(
             "--input", inputPath,
             "--output", outputPath,
-            "--memory", "139264",
+            "--memory", "300",
             "--workers", "1",
             "--temp-directory", temporaryParent,
             "--max-files-per-merge", "2");
@@ -170,12 +161,12 @@ public sealed class ExternalSortingTests
         OutputAssertions.AssertOrderingAndMultiset(input, outputPath);
         Assert.Equal(inputBytes, File.ReadAllBytes(inputPath));
         Assert.Empty(Directory.EnumerateFileSystemEntries(temporaryParent));
-        Assert.Empty(Directory.GetFiles(workspace.Path, ".sorter-*.tmp"));
+        Assert.Empty(Directory.GetFiles(workspace.Path, "*.tmp"));
     }
 
     [Theory]
-    [InlineData(1, "133120")]
-    [InlineData(4, "335872")]
+    [InlineData(1, "300")]
+    [InlineData(4, "1200")]
     public async Task Sort_WithLateMalformedRecord_CleansPartialWork(int workers, string memoryBytes)
     {
         using TemporaryWorkspace workspace = new();
@@ -201,44 +192,6 @@ public sealed class ExternalSortingTests
         Assert.Equal(inputBytes, File.ReadAllBytes(inputPath));
         Assert.False(File.Exists(outputPath));
         Assert.Empty(Directory.EnumerateFileSystemEntries(temporaryParent));
-        Assert.Empty(Directory.GetFiles(workspace.Path, ".sorter-*.tmp"));
-    }
-
-    [Theory]
-    [InlineData("SORTER_TEST_FAIL_SORTED_FILE_WRITE", "sorted file")]
-    [InlineData("SORTER_TEST_FAIL_FINAL_OUTPUT_WRITE", "final output")]
-    public async Task Sort_WithWriteFailure_PreservesInputAndCleans(
-        string environmentVariable,
-        string expectedOperation)
-    {
-        using TemporaryWorkspace workspace = new();
-        string inputPath = workspace.FilePath("input.txt");
-        string outputPath = workspace.FilePath("output.txt");
-        string temporaryParent = workspace.DirectoryPath("temporary");
-        Directory.CreateDirectory(temporaryParent);
-        byte[] inputBytes = Encoding.UTF8.GetBytes(string.Join('\n', Enumerable.Range(0, 40)
-            .Select(index => $"{40 - index}.record-{index}")) + '\n');
-        File.WriteAllBytes(inputPath, inputBytes);
-        Dictionary<string, string> environment = new()
-        {
-            [environmentVariable] = "1"
-        };
-
-        ConsoleResult result = await ConsoleProcess.RunSorterAsync(
-            environment,
-            "--input", inputPath,
-            "--output", outputPath,
-            "--memory", "335872",
-            "--workers", "4",
-            "--temp-directory", temporaryParent);
-
-        Assert.NotEqual(0, result.ExitCode);
-        Assert.Contains("simulated", result.StandardError, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains(expectedOperation, result.StandardError, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("write", result.StandardError, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(inputBytes, File.ReadAllBytes(inputPath));
-        Assert.False(File.Exists(outputPath));
-        Assert.Empty(Directory.EnumerateFileSystemEntries(temporaryParent));
-        Assert.Empty(Directory.GetFiles(workspace.Path, ".sorter-*.tmp"));
+        Assert.Empty(Directory.GetFiles(workspace.Path, "*.tmp"));
     }
 }

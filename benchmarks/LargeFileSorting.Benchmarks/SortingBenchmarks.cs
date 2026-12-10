@@ -1,10 +1,8 @@
-using System.Diagnostics;
 using System.Globalization;
 using BenchmarkDotNet.Attributes;
-using LargeFileSorting.Application.Generation;
-using LargeFileSorting.Application.Sorting;
-using LargeFileSorting.Infrastructure.Generation;
-using LargeFileSorting.Infrastructure.Sorting;
+using LargeFileSorting.Files;
+using LargeFileSorting.Generation;
+using LargeFileSorting.Sorting;
 
 namespace LargeFileSorting.Benchmarks;
 
@@ -14,12 +12,6 @@ public abstract class SortingBenchmarkBase
     private string _runDirectory = string.Empty;
     private string _inputPath = string.Empty;
     private string _iterationDirectory = string.Empty;
-    private string _outputPath = string.Empty;
-    private string _temporaryDirectory = string.Empty;
-    private string _resultsPath = string.Empty;
-    private CountingSortingFiles _files = null!;
-    private SortingMeasurement? _measurement;
-    private int _invocation;
 
     protected abstract int WorkerCount { get; }
     protected abstract long MemoryBytes { get; }
@@ -29,38 +21,27 @@ public abstract class SortingBenchmarkBase
     public void GenerateFixture()
     {
         long fixtureSizeBytes = long.Parse(
-            Environment.GetEnvironmentVariable(BenchmarkEnvironment.FixtureBytesVariable) ??
+            Environment.GetEnvironmentVariable(BenchmarkRunOptions.FixtureBytesVariable) ??
                 throw new InvalidOperationException("The fixture size was not supplied by the benchmark host."),
             CultureInfo.InvariantCulture);
-        _resultsPath = Environment.GetEnvironmentVariable(BenchmarkEnvironment.ResultsPathVariable) ??
-            throw new InvalidOperationException("The result path was not supplied by the benchmark host.");
-        _runDirectory = Path.Combine(
-            Path.GetTempPath(),
-            $"large-file-sorting-benchmark-{GetBenchmarkName()}-{Guid.NewGuid():N}");
+        _runDirectory = Path.Combine(Path.GetTempPath(), $"large-file-sorting-benchmark-{Guid.NewGuid():N}");
         Directory.CreateDirectory(_runDirectory);
         _inputPath = Path.Combine(_runDirectory, "input.txt");
-        try
+
+        using StagedOutputFile output = new(_inputPath);
+        foreach (string line in new RecordGenerator(FixtureSeed).GenerateLines(fixtureSizeBytes))
         {
-            using StagedGenerationOutput output = new(_inputPath);
-            RecordGenerator.Generate(new GeneratorOptions(_inputPath, fixtureSizeBytes, FixtureSeed), output);
+            output.WriteLine(line);
         }
-        catch
-        {
-            Directory.Delete(_runDirectory, recursive: true);
-            throw;
-        }
+
+        output.Publish();
     }
 
     [IterationSetup]
-    public void CreateIterationWorkspace()
+    public void CreateIterationDirectory()
     {
-        _invocation++;
-        _measurement = null;
-        _iterationDirectory = Path.Combine(_runDirectory, $"iteration-{_invocation:D3}-{Guid.NewGuid():N}");
-        _temporaryDirectory = Path.Combine(_iterationDirectory, "temp");
-        _outputPath = Path.Combine(_iterationDirectory, "output.txt");
-        Directory.CreateDirectory(_temporaryDirectory);
-        _files = new CountingSortingFiles(new SortingFiles());
+        _iterationDirectory = Path.Combine(_runDirectory, $"iteration-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(_iterationDirectory);
     }
 
     [Benchmark]
@@ -68,60 +49,24 @@ public abstract class SortingBenchmarkBase
     {
         SorterOptions options = new(
             _inputPath,
-            _outputPath,
+            Path.Combine(_iterationDirectory, "output.txt"),
             MemoryBytes,
             WorkerCount,
-            _temporaryDirectory,
+            _iterationDirectory,
             MaxFilesPerMerge);
-        using Process process = Process.GetCurrentProcess();
-        TimeSpan processorStart = process.TotalProcessorTime;
-        Stopwatch stopwatch = Stopwatch.StartNew();
-        ExternalSorter.Sort(options, _temporaryDirectory, _files);
-        stopwatch.Stop();
-        _measurement = _files.GetMeasurement(stopwatch.Elapsed, process.TotalProcessorTime - processorStart);
+        new ExternalSorter(options).Sort();
     }
 
     [IterationCleanup]
-    public void ReportAndCleanIteration()
+    public void DeleteIterationDirectory()
     {
-        try
-        {
-            if (_measurement is not null)
-            {
-                BenchmarkCsvReporter.Append(
-                    _resultsPath,
-                    GetBenchmarkName(),
-                    _invocation,
-                    new FileInfo(_inputPath).Length,
-                    WorkerCount,
-                    MemoryBytes,
-                    MaxFilesPerMerge,
-                    _measurement);
-            }
-        }
-        finally
-        {
-            if (Path.GetDirectoryName(_iterationDirectory) != _runDirectory)
-            {
-                throw new InvalidOperationException("The iteration workspace is outside its benchmark fixture directory.");
-            }
-
-            Directory.Delete(_iterationDirectory, recursive: true);
-        }
+        Directory.Delete(_iterationDirectory, recursive: true);
     }
 
     [GlobalCleanup]
     public void DeleteFixture()
     {
         Directory.Delete(_runDirectory, recursive: true);
-    }
-
-    private string GetBenchmarkName()
-    {
-        Type type = GetType();
-        return type.BaseType is { } baseType && baseType != typeof(SortingBenchmarkBase)
-            ? baseType.Name
-            : type.Name;
     }
 }
 
@@ -132,8 +77,8 @@ public class WorkerCountBenchmarks : SortingBenchmarkBase
     public int Workers { get; set; }
 
     protected override int WorkerCount => Workers;
-    protected override long MemoryBytes => 256L * 1024 * 1024;
-    protected override int MaxFilesPerMerge => 128;
+    protected override long MemoryBytes => SorterOptions.DefaultMemoryBytes;
+    protected override int MaxFilesPerMerge => SorterOptions.DefaultMaxFilesPerMerge;
 }
 
 [MemoryDiagnoser]
@@ -144,7 +89,7 @@ public class MemoryBudgetBenchmarks : SortingBenchmarkBase
 
     protected override int WorkerCount => 4;
     protected override long MemoryBytes => (long)MemoryMiB * 1024 * 1024;
-    protected override int MaxFilesPerMerge => 128;
+    protected override int MaxFilesPerMerge => SorterOptions.DefaultMaxFilesPerMerge;
 }
 
 [MemoryDiagnoser]
@@ -154,6 +99,6 @@ public class MaxFilesPerMergeBenchmarks : SortingBenchmarkBase
     public int FilesPerMerge { get; set; }
 
     protected override int WorkerCount => 4;
-    protected override long MemoryBytes => 256L * 1024 * 1024;
+    protected override long MemoryBytes => SorterOptions.DefaultMemoryBytes;
     protected override int MaxFilesPerMerge => FilesPerMerge;
 }

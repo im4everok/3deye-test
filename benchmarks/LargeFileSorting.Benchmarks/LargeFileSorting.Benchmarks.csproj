@@ -9,8 +9,7 @@
 
   <ItemGroup>
     <PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
-    <ProjectReference Include="..\..\Application\LargeFileSorting.Application.csproj" />
-    <ProjectReference Include="..\..\Infrastructure\LargeFileSorting.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\LargeFileSorting\LargeFileSorting.csproj" />
   </ItemGroup>
 
 </Project>

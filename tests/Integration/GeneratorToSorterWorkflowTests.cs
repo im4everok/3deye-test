@@ -1,10 +1,5 @@
 namespace LargeFileSorting.IntegrationTests;
 
-/// <summary>
-/// <list type="number">
-/// <item><description>A small generated file completes the Generator-to-Sorter workflow and retains every Record.</description></item>
-/// </list>
-/// </summary>
 public sealed class GeneratorToSorterWorkflowTests
 {
     [Fact]
@@ -25,7 +20,7 @@ public sealed class GeneratorToSorterWorkflowTests
         ConsoleResult sorted = await ConsoleProcess.RunSorterAsync(
             "--input", inputPath,
             "--output", outputPath,
-            "--memory", "200704",
+            "--memory", "1000",
             "--workers", "2",
             "--temp-directory", temporaryParent);
 

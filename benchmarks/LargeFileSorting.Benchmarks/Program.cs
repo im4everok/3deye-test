@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using BenchmarkDotNet.Configs;
 using BenchmarkDotNet.Environments;
@@ -15,9 +16,9 @@ internal static class Program
         try
         {
             BenchmarkRunOptions options = BenchmarkRunOptions.Parse(args, out string[] benchmarkArguments);
-            Environment.SetEnvironmentVariable(BenchmarkEnvironment.FixtureBytesVariable, options.FixtureSizeBytes.ToString());
-            Environment.SetEnvironmentVariable(BenchmarkEnvironment.ResultsPathVariable, options.ResultsPath);
-            BenchmarkCsvReporter.Create(options.ResultsPath);
+            Environment.SetEnvironmentVariable(
+                BenchmarkRunOptions.FixtureBytesVariable,
+                options.FixtureSizeBytes.ToString(CultureInfo.InvariantCulture));
 
             string dotNetCliPath = ResolveDotNetCliPath();
             Job job = Job.ShortRun
@@ -34,7 +35,6 @@ internal static class Program
             var summaries = BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly)
                 .Run(benchmarkArguments, config)
                 .ToArray();
-            Console.WriteLine($"Custom CSV: {options.ResultsPath}");
             return summaries.Length == 0 || summaries.Any(summary => summary.HasCriticalValidationErrors) ? 1 : 0;
         }
         catch (ArgumentException exception)

@@ -1,3 +1,14 @@
-﻿using Sorter;
+using LargeFileSorting.Sorting;
 
-return SorterApplication.Run(args);
+try
+{
+    SorterOptions options = SorterOptions.Parse(args);
+    ExternalSorter sorter = new(options);
+    sorter.Sort();
+    return 0;
+}
+catch (Exception exception)
+{
+    Console.Error.WriteLine($"Error: {exception.Message}");
+    return 1;
+}

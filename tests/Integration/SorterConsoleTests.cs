@@ -2,17 +2,6 @@ using System.Text;
 
 namespace LargeFileSorting.IntegrationTests;
 
-/// <summary>
-/// <list type="number">
-/// <item><description>The assignment example is written in its literal expected order.</description></item>
-/// <item><description>Complex records use ordinal text and numeric ordering while preserving content and duplicates.</description></item>
-/// <item><description>Empty, BOM-only, CRLF, single-record, and unterminated inputs are accepted.</description></item>
-/// <item><description>Malformed records report their input line and publish no output.</description></item>
-/// <item><description>Invalid UTF-8 reports its input line and preserves the input.</description></item>
-/// <item><description>Invalid options are rejected before processing.</description></item>
-/// <item><description>Unsafe paths preserve existing data and create no partial work.</description></item>
-/// </list>
-/// </summary>
 public sealed class SorterConsoleTests
 {
     public static TheoryData<byte[], string> AcceptedInputs => new()
@@ -198,7 +187,7 @@ public sealed class SorterConsoleTests
         Assert.Equal(Encoding.UTF8.GetBytes(expectedOutput), File.ReadAllBytes(outputPath));
         Assert.Equal(inputBytes, File.ReadAllBytes(inputPath));
         Assert.Empty(Directory.EnumerateFileSystemEntries(temporaryParent));
-        Assert.Empty(Directory.GetFiles(workspace.Path, ".sorter-*.tmp"));
+        Assert.Empty(Directory.GetFiles(workspace.Path, "*.tmp"));
     }
 
     [Theory]
@@ -226,7 +215,7 @@ public sealed class SorterConsoleTests
         Assert.Equal(inputBytes, File.ReadAllBytes(inputPath));
         Assert.False(File.Exists(outputPath));
         Assert.Empty(Directory.EnumerateFileSystemEntries(temporaryParent));
-        Assert.Empty(Directory.GetFiles(workspace.Path, ".sorter-*.tmp"));
+        Assert.Empty(Directory.GetFiles(workspace.Path, "*.tmp"));
     }
 
     [Fact]
@@ -256,7 +245,7 @@ public sealed class SorterConsoleTests
         Assert.Equal(inputBytes, File.ReadAllBytes(inputPath));
         Assert.False(File.Exists(outputPath));
         Assert.Empty(Directory.EnumerateFileSystemEntries(temporaryParent));
-        Assert.Empty(Directory.GetFiles(workspace.Path, ".sorter-*.tmp"));
+        Assert.Empty(Directory.GetFiles(workspace.Path, "*.tmp"));
     }
 
     [Theory]
@@ -358,6 +347,6 @@ public sealed class SorterConsoleTests
             Assert.Empty(Directory.EnumerateFileSystemEntries(temporaryParent));
         }
 
-        Assert.Empty(Directory.GetFiles(workspace.Path, ".sorter-*.tmp", SearchOption.AllDirectories));
+        Assert.Empty(Directory.GetFiles(workspace.Path, "*.tmp", SearchOption.AllDirectories));
     }
 }

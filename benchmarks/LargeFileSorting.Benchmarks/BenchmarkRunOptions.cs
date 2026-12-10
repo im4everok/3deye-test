@@ -2,16 +2,12 @@ using System.Globalization;
 
 namespace LargeFileSorting.Benchmarks;
 
-internal static class BenchmarkEnvironment
+internal sealed record BenchmarkRunOptions(long FixtureSizeBytes, int IterationCount)
 {
     public const string FixtureBytesVariable = "LARGE_FILE_SORTING_BENCHMARK_FIXTURE_BYTES";
-    public const string ResultsPathVariable = "LARGE_FILE_SORTING_BENCHMARK_RESULTS_PATH";
-}
-
-internal sealed record BenchmarkRunOptions(long FixtureSizeBytes, int IterationCount, string ResultsPath)
-{
     private const long DefaultFixtureSizeBytes = 500L * 1024 * 1024;
     private const long SmokeFixtureSizeBytes = 1024 * 1024;
+    private const long BytesPerMiB = 1024 * 1024;
 
     public static string Usage =>
         "Options: [--smoke] [--fixture-size-mib <positive integer>] [BenchmarkDotNet arguments such as --filter]. " +
@@ -35,12 +31,12 @@ internal sealed record BenchmarkRunOptions(long FixtureSizeBytes, int IterationC
                 if (++index >= args.Length ||
                     !long.TryParse(args[index], NumberStyles.None, CultureInfo.InvariantCulture, out long fixtureSizeMiB) ||
                     fixtureSizeMiB <= 0 ||
-                    fixtureSizeMiB > long.MaxValue / (1024 * 1024))
+                    fixtureSizeMiB > long.MaxValue / BytesPerMiB)
                 {
                     throw new ArgumentException("--fixture-size-mib requires a positive integer.");
                 }
 
-                fixtureSizeBytes = checked(fixtureSizeMiB * 1024 * 1024);
+                fixtureSizeBytes = fixtureSizeMiB * BytesPerMiB;
                 continue;
             }
 
@@ -49,11 +45,6 @@ internal sealed record BenchmarkRunOptions(long FixtureSizeBytes, int IterationC
 
         benchmarkArguments = [.. remaining];
         long selectedSize = fixtureSizeBytes ?? (smoke ? SmokeFixtureSizeBytes : DefaultFixtureSizeBytes);
-        string resultsPath = Path.GetFullPath(Path.Combine(
-            Environment.CurrentDirectory,
-            "BenchmarkDotNet.Artifacts",
-            "results",
-            $"large-file-sorting-{DateTimeOffset.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.csv"));
-        return new BenchmarkRunOptions(selectedSize, smoke ? 1 : 3, resultsPath);
+        return new BenchmarkRunOptions(selectedSize, smoke ? 1 : 3);
     }
 }

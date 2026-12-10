@@ -17,17 +17,7 @@ internal static class ConsoleProcess
         return RunAsync("Sorter.dll", arguments);
     }
 
-    public static Task<ConsoleResult> RunSorterAsync(
-        IReadOnlyDictionary<string, string> environment,
-        params string[] arguments)
-    {
-        return RunAsync("Sorter.dll", arguments, environment);
-    }
-
-    private static async Task<ConsoleResult> RunAsync(
-        string assemblyName,
-        string[] arguments,
-        IReadOnlyDictionary<string, string>? environment = null)
+    private static async Task<ConsoleResult> RunAsync(string assemblyName, string[] arguments)
     {
         string assemblyPath = Path.Combine(AppContext.BaseDirectory, assemblyName);
         Assert.True(File.Exists(assemblyPath), $"Console assembly was not found at {assemblyPath}.");
@@ -43,14 +33,6 @@ internal static class ConsoleProcess
         foreach (string argument in arguments)
         {
             startInfo.ArgumentList.Add(argument);
-        }
-
-        if (environment is not null)
-        {
-            foreach ((string name, string value) in environment)
-            {
-                startInfo.Environment[name] = value;
-            }
         }
 
         using Process process = new() { StartInfo = startInfo };

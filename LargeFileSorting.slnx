@@ -1,6 +1,5 @@
 <Solution>
-  <Project Path="Application/LargeFileSorting.Application.csproj" />
-  <Project Path="Infrastructure/LargeFileSorting.Infrastructure.csproj" />
+  <Project Path="LargeFileSorting/LargeFileSorting.csproj" />
   <Project Path="Generator/Generator.csproj" />
   <Project Path="Sorter/Sorter.csproj" />
   <Folder Name="/benchmarks/">

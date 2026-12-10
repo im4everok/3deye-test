@@ -8,9 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Application\LargeFileSorting.Application.csproj" />
-    <ProjectReference Include="..\Infrastructure\LargeFileSorting.Infrastructure.csproj" />
-    <Compile Include="..\CommandLine\PairedOptionParser.cs" Link="PairedOptionParser.cs" />
+    <ProjectReference Include="..\LargeFileSorting\LargeFileSorting.csproj" />
   </ItemGroup>
 
 </Project>
