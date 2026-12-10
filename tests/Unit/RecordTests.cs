@@ -13,6 +13,7 @@ public sealed class RecordTests
     [InlineData("5.A.B", 5, "A.B")]
     [InlineData("6. A  B ", 6, "A  B ")]
     [InlineData("7.\tTabbed", 7, "\tTabbed")]
+    [InlineData("007. Padded", 7, "Padded")]
     public void Parse_WithValidContent_SplitsNumberAndTextAndKeepsContent(string content, long number, string text)
     {
         Record record = Record.Parse(content);

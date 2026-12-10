@@ -6,22 +6,22 @@ namespace LargeFileSorting.IntegrationTests;
 
 public sealed class GeneratorConsoleTests
 {
-    public static TheoryData<string[]> InvalidArguments => new()
+    public static TheoryData<string[], string> InvalidArguments => new()
     {
-        { [] },
-        { new[] { "--output", "{output}" } },
-        { new[] { "--size", "128" } },
-        { new[] { "--output", "{output}", "--size" } },
-        { new[] { "--output", "{output}", "--size", "128", "--unknown", "42" } },
-        { new[] { "--output", "{output}", "--output", "other.txt", "--size", "128" } },
-        { new[] { "--output", "{output}", "--size", "128", "--size", "256" } },
-        { new[] { "--output", "{output}", "--size", "128", "--seed", "42", "--seed", "43" } },
-        { new[] { "--output", "{output}", "--size", "-1" } },
-        { new[] { "--output", "{output}", "--size", "1.5" } },
-        { new[] { "--output", "{output}", "--size", "many" } },
-        { new[] { "--output", "{output}", "--size", "9223372036854775808" } },
-        { new[] { "--output", "{output}", "--size", "128", "--seed", "random" } },
-        { new[] { "--output", "{output}", "--size", "128", "--seed", "2147483648" } }
+        { [], "usage" },
+        { new[] { "--output", "{output}" }, "'--size' is required" },
+        { new[] { "--size", "128" }, "'--output' is required" },
+        { new[] { "--output", "{output}", "--size" }, "usage" },
+        { new[] { "--output", "{output}", "--size", "128", "--unknown", "42" }, "unknown option" },
+        { new[] { "--output", "{output}", "--output", "other.txt", "--size", "128" }, "more than once" },
+        { new[] { "--output", "{output}", "--size", "128", "--size", "256" }, "more than once" },
+        { new[] { "--output", "{output}", "--size", "128", "--seed", "42", "--seed", "43" }, "more than once" },
+        { new[] { "--output", "{output}", "--size", "-1" }, "size" },
+        { new[] { "--output", "{output}", "--size", "1.5" }, "size" },
+        { new[] { "--output", "{output}", "--size", "many" }, "size" },
+        { new[] { "--output", "{output}", "--size", "9223372036854775808" }, "size" },
+        { new[] { "--output", "{output}", "--size", "128", "--seed", "random" }, "seed" },
+        { new[] { "--output", "{output}", "--size", "128", "--seed", "2147483648" }, "seed" }
     };
 
     public static TheoryData<string, string> UnsafePaths => new()
@@ -150,7 +150,7 @@ public sealed class GeneratorConsoleTests
 
     [Theory]
     [MemberData(nameof(InvalidArguments))]
-    public async Task Generate_WithInvalidArguments_RejectsRequest(string[] arguments)
+    public async Task Generate_WithInvalidArguments_RejectsRequest(string[] arguments, string expectedDiagnostic)
     {
         using TemporaryWorkspace workspace = new();
         string outputPath = workspace.FilePath("records.txt");
@@ -161,7 +161,7 @@ public sealed class GeneratorConsoleTests
         ConsoleResult result = await ConsoleProcess.RunGeneratorAsync(resolvedArguments);
 
         Assert.NotEqual(0, result.ExitCode);
-        Assert.NotEqual(string.Empty, result.StandardError);
+        Assert.Contains(expectedDiagnostic, result.StandardError, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(string.Empty, result.StandardOutput);
         Assert.Empty(Directory.EnumerateFileSystemEntries(workspace.Path));
     }

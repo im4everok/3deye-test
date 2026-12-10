@@ -51,7 +51,8 @@ public sealed class SorterConsoleTests
         { new[] { "--input", "{input}", "--output", "{output}", "--max-files-per-merge", "1" }, "maximum files per merge" },
         { new[] { "--input", "{input}", "--output", "{output}", "--max-files-per-merge", "2.5" }, "maximum files per merge" },
         { new[] { "--input", "{input}", "--output", "{output}", "--max-files-per-merge", "many" }, "maximum files per merge" },
-        { new[] { "--input", "{input}", "--output", "{output}", "--max-files-per-merge", "2147483648" }, "maximum files per merge" }
+        { new[] { "--input", "{input}", "--output", "{output}", "--max-files-per-merge", "2147483648" }, "maximum files per merge" },
+        { new[] { "--input", "{input}", "--output", "{output}", "--temp-directory", " " }, "temporary directory" }
     };
 
     public static TheoryData<string, string> UnsafePaths => new()

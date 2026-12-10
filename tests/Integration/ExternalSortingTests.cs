@@ -165,6 +165,91 @@ public sealed class ExternalSortingTests
     }
 
     [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public async Task Sort_WithManyRandomRecordsAndSeveralMergePasses_MatchesInMemorySort(int workers)
+    {
+        using TemporaryWorkspace workspace = new();
+        string inputPath = workspace.FilePath("input.txt");
+        string outputPath = workspace.FilePath("output.txt");
+        string temporaryParent = workspace.DirectoryPath("temporary");
+        Directory.CreateDirectory(temporaryParent);
+        string[] texts = ["Apple", "apple", "Banana is yellow", "Äpfel", "🍎", "A", "A ", "Cherry isthebest", "z.z"];
+        Random random = new(2026);
+        string[] input = [.. Enumerable.Range(0, 5_000).Select(_ =>
+            $"{random.NextInt64(0, 1_000)}. {texts[random.Next(texts.Length)]}")];
+        File.WriteAllText(inputPath, string.Join('\n', input) + '\n', new UTF8Encoding(false));
+        string[] expected = [.. input
+            .Select(record => (Record: record, Separator: record.IndexOf(". ", StringComparison.Ordinal)))
+            .OrderBy(entry => entry.Record[(entry.Separator + 2)..], StringComparer.Ordinal)
+            .ThenBy(entry => long.Parse(entry.Record[..entry.Separator]))
+            .Select(entry => entry.Record)];
+
+        ConsoleResult result = await ConsoleProcess.RunSorterAsync(
+            "--input", inputPath,
+            "--output", outputPath,
+            "--memory", (workers * 2_000).ToString(),
+            "--workers", workers.ToString(),
+            "--temp-directory", temporaryParent,
+            "--max-files-per-merge", "3");
+
+        Assert.True(result.ExitCode == 0, result.StandardError);
+        Assert.Equal(expected, OutputAssertions.ReadRecords(outputPath));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(temporaryParent));
+    }
+
+    [Fact]
+    public async Task Sort_WithLineLargerThanBatch_ReportsLineAndCleansPartialWork()
+    {
+        using TemporaryWorkspace workspace = new();
+        string inputPath = workspace.FilePath("input.txt");
+        string outputPath = workspace.FilePath("output.txt");
+        string temporaryParent = workspace.DirectoryPath("temporary");
+        Directory.CreateDirectory(temporaryParent);
+        byte[] inputBytes = Encoding.UTF8.GetBytes($"1. short\n2. short\n3. {new string('x', 100)}\n");
+        File.WriteAllBytes(inputPath, inputBytes);
+
+        ConsoleResult result = await ConsoleProcess.RunSorterAsync(
+            "--input", inputPath,
+            "--output", outputPath,
+            "--memory", "200",
+            "--workers", "1",
+            "--temp-directory", temporaryParent);
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("line 3", result.StandardError, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("memory", result.StandardError, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(inputBytes, File.ReadAllBytes(inputPath));
+        Assert.False(File.Exists(outputPath));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(temporaryParent));
+        Assert.Empty(Directory.GetFiles(workspace.Path, "*.tmp"));
+    }
+
+    [Fact]
+    public async Task Sort_WithMemoryTooSmallForWorkers_FailsWithoutLeavingFiles()
+    {
+        using TemporaryWorkspace workspace = new();
+        string inputPath = workspace.FilePath("input.txt");
+        string outputPath = workspace.FilePath("output.txt");
+        string temporaryParent = workspace.DirectoryPath("temporary");
+        Directory.CreateDirectory(temporaryParent);
+        File.WriteAllText(inputPath, "1. record\n");
+
+        ConsoleResult result = await ConsoleProcess.RunSorterAsync(
+            "--input", inputPath,
+            "--output", outputPath,
+            "--memory", "100",
+            "--workers", "4",
+            "--temp-directory", temporaryParent);
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("too small", result.StandardError, StringComparison.OrdinalIgnoreCase);
+        Assert.False(File.Exists(outputPath));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(temporaryParent));
+        Assert.Empty(Directory.GetFiles(workspace.Path, "*.tmp"));
+    }
+
+    [Theory]
     [InlineData(1, "300")]
     [InlineData(4, "1200")]
     public async Task Sort_WithLateMalformedRecord_CleansPartialWork(int workers, string memoryBytes)
